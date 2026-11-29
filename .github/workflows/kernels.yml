@@ -109,10 +109,7 @@ jobs:
       - name: Boot ${{ matrix.kernel }}
         # A kernel that does not boot, or whose modules do not load cleanly, is not published.
         if: matrix.boot
-        run: |
-          docker exec arch runuser -u builder -- bash -c \
-            'for pkg in out/"$1"-[0-9]*.pkg.tar.zst; do bash scripts/boot-test-kernel.sh "$pkg" || exit 1; done' \
-            _ "${{ matrix.kernel }}"
+        run: docker exec arch runuser -u builder -- bash scripts/boot-test-kernel.sh --built out "${{ matrix.kernel }}"
 
       - uses: actions/upload-artifact@v4
         with:

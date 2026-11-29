@@ -172,12 +172,10 @@ jobs:
         if: matrix.boot
         run: |
           set -o pipefail
-          docker exec arch runuser -u builder -- bash -c \
-            'for pkg in out/"$1"-[0-9]*.pkg.tar.zst; do bash scripts/boot-test-kernel.sh "$pkg" || exit 1; done' \
-            _ "${{ matrix.kernel }}" 2>&1 | tee boot.log
+          docker exec arch runuser -u builder -- bash scripts/boot-test-kernel.sh --built out "${{ matrix.kernel }}" 2>&1 | tee boot.log
 
       - uses: actions/upload-artifact@v4
-        if: inputs.mode == 'update'
+        if: inputs.mode != 'check'
         with:
           name: kernel-${{ matrix.kernel }}
           path: |

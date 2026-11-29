@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# boot-test-kernel.sh <kernel.pkg.tar.zst>: boot a built kernel package headless in QEMU, load the modules
-# that matter, and fail on a module that does not load, an oops, BUG, panic or warning splat, or no
-# success line within the timeout. The initramfs is made from the package itself plus this machine's
-# bash, kmod and util-linux tools.
+# boot-test-kernel.sh <kernel.pkg.tar.zst> [<modules.pkg.tar.zst>]: boot a built kernel package headless in
+# QEMU, load the modules that matter, and fail on a module that does not load, an oops, BUG, panic or warning
+# splat, or no success line within the timeout. The initramfs is made from the package itself plus this
+# machine's bash, kmod and util-linux tools. With a module package (the anti-cheat kernel's NVIDIA modules),
+# its nvidia module is loaded too and has to pass the kernel's signature check; it may fail to probe, as the
+# guest has no NVIDIA GPU.
 #
-# Env: BOOT_TEST_LOG (serial log, default next to the package), BOOT_TEST_TIMEOUT (seconds; default 300
-#      with KVM and 1500 without), BOOT_TEST_MODULES (space-separated, replaces the default list),
-#      BOOT_TEST_ACCEL (kvm or tcg; default kvm when /dev/kvm opens), BOOT_TEST_PRE (shell run in the
-#      guest before the checks, to test this script).
+# boot-test-kernel.sh --built <dir> <pkgbase>: test each <pkgbase> kernel package in <dir>, once with each
+# of its <pkgbase>-nvidia-* module packages there, or once on its own when it has none.
+#
+# Env: BOOT_TEST_LOG (serial log, default next to the module or kernel package), BOOT_TEST_TIMEOUT
+#      (seconds; default 300 with KVM and 1500 without), BOOT_TEST_MODULES (space-separated, replaces the
+#      default list), BOOT_TEST_ACCEL (kvm or tcg; default kvm when /dev/kvm opens), BOOT_TEST_PRE (shell
+#      run in the guest before the checks, to test this script).
 
 set -euo pipefail
 
@@ -18,9 +23,34 @@ TOOLS=(bash cat dmesg grep mount sleep uname kmod)
 MARK=MAINSTREAM-BOOT-TEST
 
 die() { echo "boot-test: $*" >&2; exit 1; }
-[ $# -eq 1 ] && [ -f "$1" ] || die "usage: $0 <kernel.pkg.tar.zst>"
+usage="usage: $0 <kernel.pkg.tar.zst> [<modules.pkg.tar.zst>] | --built <dir> <pkgbase>"
+
+if [ "${1:-}" = --built ]; then
+    [ $# -eq 3 ] && [ -d "$2" ] || die "$usage"
+    shopt -s nullglob
+    kernels=("$2/$3"-[0-9]*.pkg.tar.zst)
+    extras=("$2/$3"-nvidia-*.pkg.tar.zst)
+    [ ${#kernels[@]} -gt 0 ] || die "$2 has no $3 package"
+    for kernel in "${kernels[@]}"; do
+        if [ ${#extras[@]} -eq 0 ]; then
+            bash "$0" "$kernel" || exit 1
+        fi
+        for extra in "${extras[@]}"; do
+            bash "$0" "$kernel" "$extra" || exit 1
+        done
+    done
+    exit 0
+fi
+
+[ $# -ge 1 ] && [ $# -le 2 ] && [ -f "$1" ] || die "$usage"
 pkg="$(realpath "$1")"
-log="${BOOT_TEST_LOG:-${pkg%.pkg.tar.zst}.boot.log}"
+extra=""
+if [ $# -eq 2 ]; then
+    [ -f "$2" ] || die "$usage"
+    extra="$(realpath "$2")"
+fi
+log="${extra:-$pkg}"
+log="${BOOT_TEST_LOG:-${log%.pkg.tar.zst}.boot.log}"
 for t in qemu-system-x86_64 cpio depmod zstd ldd timeout; do
     command -v "$t" >/dev/null || die "$t is not installed"
 done
@@ -35,6 +65,14 @@ mapfile -t releases < <(find "$work/usr/lib/modules" -mindepth 1 -maxdepth 1 -ty
 release="${releases[0]}"
 moddir="$work/usr/lib/modules/$release"
 [ -f "$moddir/vmlinuz" ] || die "the package has no vmlinuz"
+SIGNED=()
+if [ -n "$extra" ]; then
+    others="$(tar -I zstd -tf "$extra" usr/lib/modules | grep -vE "^usr/lib/modules/(${release//./\\.}(/extramodules(/[^/]+\\.ko\\.zst)?)?)?/?\$" || true)"
+    [ -z "$others" ] || die "$(basename "$extra") has files outside $release/extramodules: $others"
+    tar -I zstd -xf "$extra" -C "$work" usr/lib/modules
+    [ -f "$moddir/extramodules/nvidia.ko.zst" ] || die "$(basename "$extra") has no nvidia module for $release"
+    SIGNED=(nvidia)
+fi
 
 # The initramfs: merged /usr layout, the listed modules with their dependencies, the tools and their libraries.
 root="$work/root"
@@ -45,7 +83,7 @@ cp "$moddir"/modules.{builtin,builtin.modinfo,order} "$root/usr/lib/modules/$rel
 depmod -b "$work" "$release" || die "depmod failed on the package's modules"
 
 missing=()
-for m in "${MODULES[@]}"; do
+for m in "${MODULES[@]}" "${SIGNED[@]}"; do
     if ! deps="$(modprobe -d "$work" -S "$release" --show-depends "$m" 2>/dev/null)"; then
         missing+=("$m"); continue
     fi
@@ -82,6 +120,19 @@ result=PASSED
 for m in ${MODULES[*]}; do
     if modprobe "\$m"; then echo "$MARK: loaded \$m"; else echo "$MARK: could not load \$m"; result=FAILED; fi
 done
+# Without a GPU the module only fails to probe; a rejected signature or a bad build fails the test.
+rejected='Key was rejected|Required key not available|Loading of .* is rejected|unsigned module loading is restricted|module verification failed|Unknown symbol|disagrees about version|Invalid module format|Exec format error'
+for m in ${SIGNED[*]}; do
+    out=\$(modprobe "\$m" 2>&1); rc=\$?
+    [ -z "\$out" ] || echo "\$out"
+    if { echo "\$out"; dmesg; } | grep -E "\$rejected"; then
+        echo "$MARK: \$m was refused"; result=FAILED
+    elif [ "\$rc" -eq 0 ]; then
+        echo "$MARK: loaded \$m"
+    else
+        echo "$MARK: \$m passed the signature check and did not probe"
+    fi
+done
 ${BOOT_TEST_PRE:-}
 sleep 3
 # CPU vulnerability notices also say "WARNING:"; a real WARN() prints "cut here" and sets the W taint.
@@ -105,7 +156,7 @@ else
     # The performance kernels need x86-64-v3; QEMU's "max" CPU has AVX2 under TCG.
     accel=(-accel tcg -cpu max); limit="${BOOT_TEST_TIMEOUT:-1500}"
 fi
-echo "boot-test: $release with ${accel[1]}, ${limit}s, modules: ${MODULES[*]}"
+echo "boot-test: $release with ${accel[1]}, ${limit}s, modules: ${MODULES[*]}${extra:+, signed: ${SIGNED[*]} from $(basename "$extra")}"
 rc=0
 timeout --foreground -k 10 "$limit" qemu-system-x86_64 "${accel[@]}" -machine q35 -smp 2 -m 3072 \
     -nodefaults -no-user-config -display none -no-reboot -serial "file:$log" \
