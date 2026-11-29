@@ -9,13 +9,12 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
 # Allow importing repo_safety when run from repo root or scripts dir
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from repo_safety import GitHub
+from repo_safety import GitHub, fetch
 
 
 DOTS_REPOSITORY = "MainstreamOS/dots-hyprland"
@@ -24,9 +23,7 @@ SONAME_PINS = ("libcairomm-1.0.so", "libgtkmm-3.0.so")
 
 
 def fetch_json(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "watch-microtex/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as response:
-        return json.load(response)
+    return json.loads(fetch(url, {"User-Agent": "watch-microtex/1.0"}))
 
 
 def parse_desc(desc_text):
@@ -62,13 +59,11 @@ def get_upstream_commit():
         )
         commit = json.loads(out)
     except Exception:
-        url = "https://api.github.com/repos/end-4/MicroTeX/commits/master"
-        req = urllib.request.Request(url, headers={"User-Agent": "watch-microtex/1.0"})
+        headers = {"User-Agent": "watch-microtex/1.0"}
         token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
         if token:
-            req.add_header("Authorization", f"Bearer {token}")
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            commit = json.load(resp)
+            headers["Authorization"] = f"Bearer {token}"
+        commit = json.loads(fetch("https://api.github.com/repos/end-4/MicroTeX/commits/master", headers))
     return commit["sha"], stamp(commit["commit"]["committer"]["date"])
 
 

@@ -19,10 +19,9 @@ import re
 import subprocess
 import sys
 import urllib.error
-import urllib.request
 
 import nvidia_pins
-from repo_safety import gh, marked_issues
+from repo_safety import fetch, gh, marked_issues
 
 ARCH = "https://archlinux.org/packages/{repo}/x86_64/linux/json/"
 RECIPE = "pkgbuilds/mainstream/PKGBUILD"
@@ -39,8 +38,7 @@ PKGREL = re.compile(r"[1-9]\d*(?:\.\d+)?")
 def fetch_json(url):
     """Arch's package JSON, or None when Arch has no such package (404)."""
     try:
-        with urllib.request.urlopen(url, timeout=60) as response:
-            return json.load(response)
+        return json.loads(fetch(url))
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None

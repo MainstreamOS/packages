@@ -6,11 +6,10 @@ import json
 import os
 import re
 import tempfile
-import urllib.request
 from datetime import timedelta
 from pathlib import Path
 
-from repo_safety import GitHub, descriptions, stamp
+from repo_safety import GitHub, descriptions, fetch, stamp
 
 MIRROR = "https://geo.mirror.pkgbuild.com"
 ARCH_REPOSITORIES = ("core", "extra", "multilib")
@@ -20,10 +19,8 @@ PIN = re.compile(r"(\S+\.so)=\S+")
 MIRROR_LAG = timedelta(hours=3)
 
 
-def fetch(url, path=None):
-    request = urllib.request.Request(url, headers={"User-Agent": "watch-libraries/1.0"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        data = response.read()
+def read(url, path=None):
+    data = fetch(url, {"User-Agent": "watch-libraries/1.0"}, timeout=120)
     if path is None:
         return data
     Path(path).write_bytes(data)
@@ -71,7 +68,7 @@ def published_since(providers):
     times = []
     for repository, name in sorted({(repository, name) for repository, name, _ in providers}):
         try:
-            details = json.loads(fetch(f"https://archlinux.org/packages/{repository}/x86_64/{name}/json/"))
+            details = json.loads(read(f"https://archlinux.org/packages/{repository}/x86_64/{name}/json/"))
             times.append(stamp(details["last_update"]))
         except (OSError, KeyError, ValueError):
             return None
@@ -86,7 +83,7 @@ def watch(repository, databases=None, dry_run=False):
             assets = {asset["name"]: asset for asset in github.snapshot()["assets"]}
             github.download(assets["mainstream.db"], databases / "mainstream.db")
             for name in ARCH_REPOSITORIES:
-                fetch(f"{MIRROR}/{name}/os/x86_64/{name}.db", databases / f"{name}.db")
+                read(f"{MIRROR}/{name}/os/x86_64/{name}.db", databases / f"{name}.db")
         published = read_database(Path(databases) / "mainstream.db")
         arch = {name: read_database(Path(databases) / f"{name}.db") for name in ARCH_REPOSITORIES}
 

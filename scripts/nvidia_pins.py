@@ -27,9 +27,8 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
-import urllib.request
 
-from repo_safety import descriptions
+from repo_safety import descriptions, fetch
 
 PINS = ("_nvidia_open_ver", "_nvidia_open_sha256", "_nvidia_580xx_ver", "_nvidia_580xx_sha256")
 VERSION = re.compile(r"\d+(?:\.\d+)+")
@@ -104,8 +103,7 @@ class Network:
         self.repository = repository
 
     def read(self, url):
-        with urllib.request.urlopen(url, timeout=120) as response:
-            return response.read()
+        return fetch(url, timeout=120)
 
     def extra(self):
         data = json.loads(not_a_page(self.read(EXTRA), "extra's nvidia-utils JSON"))

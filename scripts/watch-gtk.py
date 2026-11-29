@@ -6,14 +6,8 @@ import json
 import os
 import re
 import subprocess
-import urllib.request
 
-from repo_safety import GitHub
-
-
-def fetch_json(url):
-    with urllib.request.urlopen(url, timeout=60) as response:
-        return json.load(response)
+from repo_safety import GitHub, fetch
 
 
 def version_key(version):
@@ -27,7 +21,7 @@ def version_key(version):
 
 
 def watch(repository):
-    arch = fetch_json("https://archlinux.org/packages/extra/x86_64/gtk4/json/")
+    arch = json.loads(fetch("https://archlinux.org/packages/extra/x86_64/gtk4/json/"))
     stable = f"{arch['epoch']}:{arch['pkgver']}-{arch['pkgrel']}"
     desired = version_key(stable)
     recipe = json.loads(subprocess.check_output([

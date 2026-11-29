@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,8 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime
 
 
@@ -38,6 +41,32 @@ def read_json(path):
 
 def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
+
+
+def fetch(url, headers=None, timeout=60):
+    """The body at url. A dropped connection, a timeout or an answer of 429 or 5xx is tried twice more,
+    30 and then 60 seconds later; any other HTTP error is raised at once."""
+    request = urllib.request.Request(url, headers=headers or {})
+    for wait in (30, 60, None):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            if wait is None or (error.code < 500 and error.code != 429):
+                raise
+            error.close()
+            problem = f"HTTP {error.code}"
+        except OSError as error:
+            if wait is None:
+                raise
+            problem = str(error)
+        except http.client.HTTPException as error:
+            # A body cut short is not an OSError; callers catch network failures as one.
+            if wait is None:
+                raise urllib.error.URLError(error) from error
+            problem = repr(error)
+        print(f"{url}: {problem}; trying again in {wait} s", file=sys.stderr, flush=True)
+        time.sleep(wait)
 
 
 def gh(*args):
