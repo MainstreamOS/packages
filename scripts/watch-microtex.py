@@ -190,23 +190,9 @@ def watch(repository, dry_run=False):
         print("[dry-run] Dry run enabled; skipping workflow dispatch.")
         return
 
-    runs = json.loads(subprocess.check_output([
-        "gh", "api", f"repos/{repository}/actions/workflows/build.yml/runs?per_page=100",
-    ], text=True))["workflow_runs"]
-    if any(run["status"] != "completed" for run in runs):
-        print("A signed repository build is already active; waiting for its result.")
+    if gh.idle_build_runs() is None:
         return
-
-    default_branch = json.loads(subprocess.check_output([
-        "gh", "api", f"repos/{repository}",
-    ], text=True))["default_branch"]
-
-    subprocess.run([
-        "gh", "workflow", "run", "build.yml",
-        "--repo", repository,
-        "--ref", default_branch,
-        "-f", "force_rebuild=mainstream-microtex-git",
-    ], check=True)
+    default_branch = gh.request_build("force_rebuild=mainstream-microtex-git")
     print(f"Requested a signed repository rebuild for mainstream-microtex-git on branch {default_branch}.")
 
 

@@ -37,7 +37,8 @@ def watch(repository):
     if tested != stable:
         print(f"Arch has {stable}; the fork's tested recipe is {tested}. Waiting for its GTK build/tests.")
         return
-    state = GitHub(repository).snapshot()
+    github = GitHub(repository)
+    state = github.snapshot()
     for name in state["current"]:
         if not name.startswith("gtk4-live-css-"):
             continue
@@ -48,17 +49,9 @@ def watch(repository):
         if version_key(installed) >= desired:
             print(f"Published GTK {installed} already covers Arch {stable}.")
             return
-    runs = json.loads(subprocess.check_output([
-        "gh", "api", f"repos/{repository}/actions/workflows/build.yml/runs?per_page=100",
-    ], text=True))["workflow_runs"]
-    if any(run["status"] != "completed" for run in runs):
-        print("A signed repository build is already active; waiting for its result.")
+    if github.idle_build_runs() is None:
         return
-    default_branch = json.loads(subprocess.check_output([
-        "gh", "api", f"repos/{repository}",
-    ], text=True))["default_branch"]
-    subprocess.run(["gh", "workflow", "run", "build.yml", "--repo", repository,
-                    "--ref", default_branch], check=True)
+    github.request_build()
     print(f"Requested a signed repository rebuild for tested GTK {stable}.")
 
 

@@ -15,6 +15,8 @@ import sys
 import urllib.error
 import urllib.request
 
+from repo_safety import gh, marked_issues
+
 ARCH = "https://archlinux.org/packages/{repo}/x86_64/linux/json/"
 RECIPE = "pkgbuilds/mainstream/PKGBUILD"
 CACHYOS = "https://github.com/CachyOS/linux"
@@ -35,10 +37,6 @@ def fetch_json(url):
         if error.code == 404:
             return None
         raise
-
-
-def gh(*args):
-    return subprocess.run(["gh", *args], stdout=subprocess.PIPE, text=True, check=True).stdout
 
 
 def cachyos_tags(stable):
@@ -188,9 +186,7 @@ def decide(core, testing, ours, ours_rel):
 
 
 def report_series(repository, core, ours, ours_rel, testing):
-    issues = json.loads(gh("issue", "list", "--repo", repository, "--state", "all", "--limit", "1000",
-                           "--json", "number,state,body"))
-    watch_issues = [i for i in issues if MARK in (i.get("body") or "")]
+    watch_issues = marked_issues(repository, MARK)
     version = full(core)
     mark = f"{MARK}{version} -->"
     # A closed issue counts too, so closing it settles that release.

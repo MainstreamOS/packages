@@ -14,6 +14,8 @@ import os
 import subprocess
 import sys
 
+from repo_safety import gh, marked_issues
+
 MARK = "<!-- kernel-update "
 
 HINTS = {
@@ -30,10 +32,6 @@ HINTS = {
 BUILD_HINT = ("If the fix belongs in the fork, push it as a new revision on the branch and tag "
               "(`mainstream-<flavor>-<pkgver>-1` if this version has no tag on the fork yet), then run "
               "**Update kernels** again.")
-
-
-def gh(*args):
-    return subprocess.run(["gh", *args], stdout=subprocess.PIPE, text=True, check=True).stdout
 
 
 def marker(archpkg, stage):
@@ -97,8 +95,7 @@ def report(repository, archpkg, mode, run_url, needs, files):
     if any(result == "cancelled" for result in results.values()):
         print("The run was cancelled; the issues stay as they are.")
         return
-    issues = json.loads(gh("issue", "list", "--repo", repository, "--state", "all", "--limit", "1000",
-                           "--json", "number,state,body"))
+    issues = marked_issues(repository, MARK)
     if all(result in ("success", "skipped") for result in results.values()) and not files:
         resolve(repository, issues, archpkg, mode, run_url)
         return

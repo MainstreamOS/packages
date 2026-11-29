@@ -4,7 +4,6 @@
 GitHub sends a fine-grained token's expiry in a response header. The issue opens once WARN_DAYS or fewer are left
 (day 330 of a 366-day token), or when the token is missing or refused, and closes once a renewed token is set."""
 
-import json
 import os
 import re
 import subprocess
@@ -12,6 +11,8 @@ import sys
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+
+from repo_safety import gh, marked_issues
 
 FORK = "MainstreamOS/linux"
 WARN_DAYS = 36
@@ -21,10 +22,6 @@ STEPS = ("To renew: on github.com open Settings > Developer settings > Personal 
          "tokens, regenerate the token (resource owner MainstreamOS, only `MainstreamOS/linux`, Contents read and "
          "write), then in this repository open Settings > Environments > `kernel-publish` and replace the secret "
          "`KERNEL_FORK_TOKEN`. This issue closes on the next run after that.")
-
-
-def gh(*args):
-    return subprocess.run(["gh", *args], stdout=subprocess.PIPE, text=True, check=True).stdout
 
 
 def token_expiry(token):
@@ -69,9 +66,7 @@ def problem(token, now):
 
 
 def watch(repository, token, now):
-    issue = next((i for i in json.loads(gh("issue", "list", "--repo", repository, "--state", "open", "--limit",
-                                           "1000", "--json", "number,body"))
-                  if MARK in (i.get("body") or "")), None)
+    issue = next(iter(marked_issues(repository, MARK, "open")), None)
     text = problem(token, now)
     if text is None:
         if issue:

@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from datetime import datetime
 
 
 TAG = "mainstream-repo"
@@ -39,24 +40,46 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
 
 
-def database(path):
-    """Read package references without extracting any archive paths."""
-    packages = {}
+def gh(*args):
+    return subprocess.run(["gh", *args], stdout=subprocess.PIPE, text=True, check=True).stdout
+
+
+def marked_issues(repository, mark, state="all"):
+    """The repository's issues whose body carries mark, in gh's order."""
+    issues = json.loads(gh("issue", "list", "--repo", repository, "--state", state, "--limit", "1000",
+                           "--json", "number,state,body"))
+    return [issue for issue in issues if mark in (issue.get("body") or "")]
+
+
+def stamp(text):
+    """A time as GitHub or archlinux.org writes it."""
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def descriptions(path):
+    """The text of each package description in a repository database, without extracting any archive paths."""
     with tarfile.open(path, "r:*") as archive:
         for member in archive:
             if not member.isfile() or not member.name.endswith("/desc"):
                 continue
             if member.size > 4 * 1024 * 1024:
                 raise ValueError("oversized repository description")
-            lines = archive.extractfile(member).read().decode().splitlines()
-            fields = dict(zip(lines, lines[1:]))
-            name = fields["%FILENAME%"]
-            if not PACKAGE.fullmatch(name) or name.endswith(".sig"):
-                raise ValueError(f"unsafe package filename: {name}")
-            digest = fields["%SHA256SUM%"]
-            if not re.fullmatch(r"[0-9a-f]{64}", digest) or name in packages:
-                raise ValueError(f"invalid or duplicate database entry: {name}")
-            packages[name] = {"sha256": digest, "size": int(fields["%CSIZE%"])}
+            yield archive.extractfile(member).read().decode()
+
+
+def database(path):
+    """Read package references without extracting any archive paths."""
+    packages = {}
+    for text in descriptions(path):
+        lines = text.splitlines()
+        fields = dict(zip(lines, lines[1:]))
+        name = fields["%FILENAME%"]
+        if not PACKAGE.fullmatch(name) or name.endswith(".sig"):
+            raise ValueError(f"unsafe package filename: {name}")
+        digest = fields["%SHA256SUM%"]
+        if not re.fullmatch(r"[0-9a-f]{64}", digest) or name in packages:
+            raise ValueError(f"invalid or duplicate database entry: {name}")
+        packages[name] = {"sha256": digest, "size": int(fields["%CSIZE%"])}
     if not packages:
         raise ValueError("empty repository database")
     return packages
@@ -117,6 +140,22 @@ class GitHub:
         digest = asset.get("digest")
         if digest and digest != "sha256:" + sha256(path):
             raise ValueError(f"download digest mismatch: {asset['name']}")
+
+    def idle_build_runs(self):
+        """build.yml's recent runs, newest first, or None (said so) while one is queued or running."""
+        runs = json.loads(subprocess.check_output(
+            ["gh", "api", f"{self.api}/actions/workflows/build.yml/runs?per_page=100"], text=True))["workflow_runs"]
+        if any(run["status"] != "completed" for run in runs):
+            print("A signed repository build is already active; waiting for its result.")
+            return None
+        return runs
+
+    def request_build(self, *fields):
+        """Start build.yml on the default branch with these -f fields, and return that branch."""
+        branch = json.loads(subprocess.check_output(["gh", "api", self.api], text=True))["default_branch"]
+        subprocess.run(["gh", "workflow", "run", "build.yml", "--repo", self.repository, "--ref", branch,
+                        *(arg for field in fields for arg in ("-f", field))], check=True)
+        return branch
 
     def reached_build(self, run):
         """Whether a finished build got as far as building, which is where it reads its sources."""

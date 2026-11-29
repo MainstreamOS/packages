@@ -5,14 +5,12 @@ import argparse
 import json
 import os
 import re
-import subprocess
-import tarfile
 import tempfile
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
-from repo_safety import GitHub
+from repo_safety import GitHub, descriptions, stamp
 
 MIRROR = "https://geo.mirror.pkgbuild.com"
 ARCH_REPOSITORIES = ("core", "extra", "multilib")
@@ -34,19 +32,16 @@ def fetch(url, path=None):
 def read_database(path):
     """Each package's dependencies and provisions, by package name."""
     packages = {}
-    with tarfile.open(path, "r:*") as archive:
-        for member in archive:
-            if not member.isfile() or not member.name.endswith("/desc"):
-                continue
-            fields, key = {}, None
-            for line in archive.extractfile(member).read().decode().splitlines():
-                if line.startswith("%") and line.endswith("%"):
-                    key = line.strip("%")
-                    fields[key] = []
-                elif line and key:
-                    fields[key].append(line)
-            packages[fields["NAME"][0]] = {"depends": fields.get("DEPENDS", []),
-                                           "provides": fields.get("PROVIDES", [])}
+    for text in descriptions(path):
+        fields, key = {}, None
+        for line in text.splitlines():
+            if line.startswith("%") and line.endswith("%"):
+                key = line.strip("%")
+                fields[key] = []
+            elif line and key:
+                fields[key].append(line)
+        packages[fields["NAME"][0]] = {"depends": fields.get("DEPENDS", []),
+                                       "provides": fields.get("PROVIDES", [])}
     return packages
 
 
@@ -69,10 +64,6 @@ def current_providers(pins, arch):
             for repository, packages in arch.items() for name, package in packages.items()
             for entry in package["provides"]
             if (match := PIN.fullmatch(entry)) and match[1] in wanted}
-
-
-def stamp(text):
-    return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
 def published_since(providers):
@@ -121,26 +112,20 @@ def watch(repository, databases=None, dry_run=False):
         print("[dry-run] Dry run enabled; skipping workflow dispatch.")
         return
 
-    runs = json.loads(subprocess.check_output([
-        "gh", "api", f"repos/{repository}/actions/workflows/build.yml/runs?per_page=100",
-    ], text=True))["workflow_runs"]
-    if any(run["status"] != "completed" for run in runs):
-        print("A signed repository build is already active; waiting for its result.")
+    github = GitHub(repository)
+    runs = github.idle_build_runs()
+    if runs is None:
         return
     # A build that started well after the libraries changed has already been built against
     # them. Asking again would only repeat whatever kept it from publishing.
     since = published_since(providers)
     if (runs and since and stamp(runs[0]["created_at"]) > since + MIRROR_LAG
-            and GitHub(repository).reached_build(runs[0])):
+            and github.reached_build(runs[0])):
         print("::error::The last build already had these libraries and the packages above still "
               "need the old versions. Their build files need attention; not asking again.")
         raise SystemExit(1)
 
-    default_branch = json.loads(subprocess.check_output([
-        "gh", "api", f"repos/{repository}",
-    ], text=True))["default_branch"]
-    subprocess.run(["gh", "workflow", "run", "build.yml", "--repo", repository, "--ref", default_branch,
-                    "-f", "force_rebuild=" + " ".join(sorted(stale))], check=True)
+    default_branch = github.request_build("force_rebuild=" + " ".join(sorted(stale)))
     print(f"Requested a signed rebuild of {', '.join(sorted(stale))} on branch {default_branch}.")
 
 

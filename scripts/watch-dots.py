@@ -7,10 +7,9 @@ import os
 import re
 import subprocess
 import tempfile
-from datetime import datetime
 from pathlib import Path
 
-from repo_safety import GitHub
+from repo_safety import GitHub, stamp
 
 DOTS_REPOSITORY = "MainstreamOS/dots-hyprland"
 DOTS_BRANCH = "mainstream"
@@ -63,10 +62,6 @@ def published_versions(current):
     return published
 
 
-def stamp(text):
-    return datetime.fromisoformat(text.replace("Z", "+00:00"))
-
-
 def dots_changed():
     """When the dots-hyprland branch last moved."""
     activity = json.loads(subprocess.check_output([
@@ -110,24 +105,18 @@ def watch(repository, dots_dir=None, dry_run=False):
         print("[dry-run] Dry run enabled; skipping workflow dispatch.")
         return
 
-    runs = json.loads(subprocess.check_output([
-        "gh", "api", f"repos/{repository}/actions/workflows/build.yml/runs?per_page=100",
-    ], text=True))["workflow_runs"]
-    if any(run["status"] != "completed" for run in runs):
-        print("A signed repository build is already active; waiting for its result.")
+    github = GitHub(repository)
+    runs = github.idle_build_runs()
+    if runs is None:
         return
     # A build that started after dots-hyprland last changed has already seen these build
     # files. Asking again would only repeat whatever kept it from publishing them.
-    if runs and stamp(runs[0]["created_at"]) > dots_changed() and GitHub(repository).reached_build(runs[0]):
+    if runs and stamp(runs[0]["created_at"]) > dots_changed() and github.reached_build(runs[0]):
         print("::warning::The last build already had these build files and did not publish them. "
               "Not asking again until dots-hyprland changes.")
         return
 
-    default_branch = json.loads(subprocess.check_output([
-        "gh", "api", f"repos/{repository}",
-    ], text=True))["default_branch"]
-    subprocess.run(["gh", "workflow", "run", "build.yml", "--repo", repository,
-                    "--ref", default_branch], check=True)
+    default_branch = github.request_build()
     print(f"Requested a signed repository build on branch {default_branch}.")
 
 
