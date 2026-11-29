@@ -109,6 +109,8 @@ def report(repository, archpkg, mode, run_url, needs, files):
     if any(result == "cancelled" for result in results.values()):
         print("The run was cancelled; the issues stay as they are.")
         return
+    # A re-run still downloads the failure files of the attempts before it; only jobs that failed now count.
+    files = [path for path in files if results.get(job_of(path)) == "failure"]
     issues = marked_issues(repository, MARK)
     if all(result in ("success", "skipped") for result in results.values()) and not files:
         resolve(repository, issues, archpkg, mode, run_url)
