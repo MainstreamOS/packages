@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.error
 from datetime import datetime
 from pathlib import Path
 
@@ -20,10 +21,22 @@ from repo_safety import GitHub, fetch
 DOTS_REPOSITORY = "MainstreamOS/dots-hyprland"
 PKGBUILD_PATH = "sdata/dist-arch/mainstream-microtex-git/PKGBUILD"
 SONAME_PINS = ("libcairomm-1.0.so", "libgtkmm-3.0.so")
+ARCH_DEPENDS = ("tinyxml2", "gtkmm3", "cairomm")
 
 
 def fetch_json(url):
     return json.loads(fetch(url, {"User-Agent": "watch-microtex/1.0"}))
+
+
+def arch_package(name):
+    """Arch's JSON for name from [extra] or [core], or None when neither has it."""
+    for repo in ("extra", "core"):
+        try:
+            return fetch_json(f"https://archlinux.org/packages/{repo}/x86_64/{name}/json/")
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+    return None
 
 
 def parse_desc(desc_text):
@@ -84,16 +97,22 @@ def watch(repository, dry_run=False):
     # build. The package name cannot tell: its version is fixed in the build file, so the commit
     # it names stays the same however often it is rebuilt.
     changed = {}
+    problems = []
 
     # 1. Check Arch Linux package metadata
     arch_packages = {}
-    for pkg in ["tinyxml2", "gtkmm3", "cairomm", "gtksourceviewmm"]:
-        arch_packages[pkg] = fetch_json(f"https://archlinux.org/packages/extra/x86_64/{pkg}/json/")
-        version = f"{arch_packages[pkg]['pkgver']}-{arch_packages[pkg]['pkgrel']}"
+    for pkg in ARCH_DEPENDS:
+        details = arch_package(pkg)
+        if details is None:
+            print(f"Arch {pkg}: not in [extra] or [core]")
+            problems.append(f"Arch no longer has {pkg}, which mainstream-microtex-git depends on. "
+                            f"Change {PKGBUILD_PATH} in {DOTS_REPOSITORY}, then ARCH_DEPENDS here.")
+            continue
+        arch_packages[pkg] = details
+        version = f"{details['pkgver']}-{details['pkgrel']}"
         print(f"Arch {pkg}: {version}")
-        changed[f"Arch {pkg} {version}"] = stamp(arch_packages[pkg].get("last_update"))
-    tinyxml2_ver = arch_packages["tinyxml2"]["pkgver"]
-    tinyxml2_major = int(tinyxml2_ver.split(".")[0])
+        changed[f"Arch {pkg} {version}"] = stamp(details.get("last_update"))
+    tinyxml2_ver = arch_packages.get("tinyxml2", {}).get("pkgver")
 
     # 2. Check upstream MicroTeX commit
     upstream_sha, upstream_time = get_upstream_commit()
@@ -113,7 +132,6 @@ def watch(repository, dry_run=False):
             break
 
     rebuild_reasons = []
-    problems = []
 
     if not published_name:
         rebuild_reasons.append("No published mainstream-microtex-git package found in repository")
@@ -160,7 +178,7 @@ def watch(repository, dry_run=False):
         # The range the published package accepts, from its own pins.
         accepted = [int(m.group(2)) if m.group(1) == "<" else int(m.group(2)) + 1
                     for m in (re.fullmatch(r"tinyxml2(<|<=)(\d+)(?:\..*)?", d) for d in published_depends) if m]
-        if accepted and tinyxml2_major >= min(accepted):
+        if accepted and tinyxml2_ver and int(tinyxml2_ver.split(".")[0]) >= min(accepted):
             missing_pins.append(f"a tinyxml2 range that takes Arch's {tinyxml2_ver}")
         # A rebuild only helps when the build file changed since; otherwise it would be asked
         # for again on every run and publish the same package under a new release number.
