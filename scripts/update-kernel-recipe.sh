@@ -46,7 +46,7 @@ want="$(git -C "$FORK" rev-parse --verify -q "refs/tags/$tag^{tree}")" \
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 echo "downloading $_srcurl/$tag.tar.gz"
-curl -fsSL --retry 3 --retry-delay 3 -o "$work/src.tar.gz" "$_srcurl/$tag.tar.gz" \
+curl -fsSL --retry 5 --retry-delay 30 -o "$work/src.tar.gz" "$_srcurl/$tag.tar.gz" \
     || die "could not download $_srcurl/$tag.tar.gz (is the tag pushed?)"
 sum="$(sha256sum "$work/src.tar.gz" | cut -d' ' -f1)"
 
