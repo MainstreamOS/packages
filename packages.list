@@ -12,11 +12,14 @@
 # Blank lines and #-comments are ignored.
 #
 # Every entry here is FOSS and verified against the AUR, with one exception:
-# the legacy NVIDIA driver GTX 900 to Titan V cards need (the nvidia-580xx set).
-# It is proprietary, but NVIDIA's license lets an operating system distributor
-# ship the unmodified driver, as Arch does with its own NVIDIA packages. Nothing
-# else proprietary or non-redistributable may be added (e.g. ttf-google-sans /
-# Google Sans is proprietary; DaVinci Resolve, Plex).
+# the legacy NVIDIA driver GTX 900 to Titan V cards need (the nvidia-580xx set,
+# and the anti-cheat kernel's 580xx modules built from it). It is proprietary,
+# but NVIDIA's license lets a distributor ship it for use with open source
+# kernels as long as its binary files are not modified and the license comes
+# with every copy. Like the AUR's packages, the recipes patch only the parts
+# NVIDIA delivers as source. Nothing else proprietary or non-redistributable may
+# be added (e.g. ttf-google-sans / Google Sans is proprietary; DaVinci Resolve,
+# Plex).
 
 # ── Default apps (Nautilus extensions + mpv scripts) ──
 nautilus-copy-path

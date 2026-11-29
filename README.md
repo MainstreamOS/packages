@@ -15,7 +15,7 @@ under a fixed tag, giving pacman a stable `Server` URL.
 
 | File | Purpose |
 |------|---------|
-| `packages.list` | Source of truth: one AUR package per line (`name` or `name::pkgbase`). **FOSS only**, except the legacy NVIDIA driver (580xx), which NVIDIA's license lets an OS distributor ship unmodified. No other proprietary or non-redistributable packages. |
+| `packages.list` | Source of truth: one AUR package per line (`name` or `name::pkgbase`). **FOSS only**, except the legacy NVIDIA driver (580xx), which NVIDIA's license lets a distributor ship for use with open source kernels as long as its binary files are not modified and the license comes with every copy; like the AUR, the recipes patch only its source parts. No other proprietary or non-redistributable packages. |
 | `build-repo.sh` | Verifies upstream source checksums and PGP signatures, builds every listed package (no AUR helper), signs them, and assembles `out/mainstream.db` + `*.pkg.tar.zst`. |
 | `scripts/repo_safety.py` | Assigns rebuild subreleases, verifies signed outputs, and publishes immutable packages with a retention ledger. |
 | `scripts/mirror-repo.sh` | Checks existing mirror files, uploads missing packages, verifies them, then updates databases. |
