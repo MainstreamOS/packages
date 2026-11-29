@@ -19,6 +19,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${ARCH_PACKAGING:=https://gitlab.archlinux.org/archlinux/packaging/packages/linux}"
+ARCH_CLONES="$(mktemp -d)"
+trap 'rm -rf "$ARCH_CLONES"' EXIT
 : "${FORK_URL:=https://github.com/MainstreamOS/linux.git}"
 # Every kernel recipe, as build-kernel.sh reads packages.list; they move to a new Arch kernel together.
 mapfile -t RECIPES < <(sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//' "$ROOT/packages.list" \
@@ -56,8 +58,14 @@ newer() {
 }
 
 arch_file() {
-    # arch_file <archpkg> <file> <dest>: a file of Arch's linux recipe at the package's tag
-    curl -fsSL --retry 3 --retry-delay 5 -o "$3" "$ARCH_PACKAGING/-/raw/$1/$2"
+    # arch_file <archpkg> <file> <dest>: a file of Arch's linux recipe at the package's tag. Read through
+    # git, because the web's raw files can answer an automated read with a bot check page.
+    local dir="$ARCH_CLONES/$1"
+    if [ ! -d "$dir/.git" ]; then
+        rm -rf "$dir"
+        git -c advice.detachedHead=false clone -q --depth 1 --branch "$1" "$ARCH_PACKAGING" "$dir" || return 1
+    fi
+    cp -- "$dir/$2" "$3"
 }
 
 arch_config() {
