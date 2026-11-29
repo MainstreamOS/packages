@@ -286,14 +286,14 @@ strip_generic_provides() {
     fi
     mv -f "$pkgbuild.strip" "$pkgbuild"
 }
-# What a built package still provides of those, and the added dependencies it lacks.
-generic_provides_in() {
-    bsdtar -xOf "$1" .PKGINFO 2>/dev/null | sed -n 's/^provides = //p' | sed 's/[<>=].*//' \
+# What a built package still provides of those, and the added dependencies it lacks, from its .PKGINFO.
+generic_provides_in() {  # <.PKGINFO text>
+    sed -n 's/^provides = //p' <<<"$1" | sed 's/[<>=].*//' \
         | grep -xF -f <(printf '%s\n' "${generic_provides[@]}") | tr '\n' ' '
 }
-swrast_missing_in() {  # <package file> <package name>
+swrast_missing_in() {  # <.PKGINFO text> <package name>
     local deps name dep
-    deps="$(bsdtar -xOf "$1" .PKGINFO 2>/dev/null | sed -n 's/^depend = //p' | sed 's/[<>=].*//')"
+    deps="$(sed -n 's/^depend = //p' <<<"$1" | sed 's/[<>=].*//')"
     [ -r "$swrast_added" ] || return 0
     while read -r name dep; do
         [ "$name" = "$2" ] && ! grep -qxF "$dep" <<<"$deps" && printf '%s ' "$dep"
@@ -525,8 +525,9 @@ for f in "$OUTDIR"/*.pkg.tar.zst; do
     pn="$(pacman -Qpq "$f" 2>/dev/null)"
     is_legacy_nvidia "$pn" || continue
     why=""
-    bad="$(generic_provides_in "$f")"; [ -n "$bad" ] && why="still provides ${bad% }"
-    bad="$(swrast_missing_in "$f" "$pn")"; [ -n "$bad" ] && why="${why:+$why and }does not depend on ${bad% }"
+    info="$(bsdtar -qxOf "$f" .PKGINFO 2>/dev/null)"
+    bad="$(generic_provides_in "$info")"; [ -n "$bad" ] && why="still provides ${bad% }"
+    bad="$(swrast_missing_in "$info" "$pn")"; [ -n "$bad" ] && why="${why:+$why and }does not depend on ${bad% }"
     [ -z "$why" ] && continue
     echo "!! $pn $why, so this build is not published"
     rm -f "$f" "$f.sig"; failed=$((failed+1)); failures+=("$pn(provides)")
