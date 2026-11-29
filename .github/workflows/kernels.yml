@@ -1,8 +1,9 @@
 name: Build kernels
 
 # Kernels run here and never in build.yml: one takes two to three hours on a standard runner and
-# about 30 GB of disk. build.yml keeps their published builds in the database (<pkgbase>::kernel in
-# packages.list); this workflow builds a listed kernel only when its recipe version is not live.
+# about 30 GB of disk. build.yml keeps their published builds in the database (<pkgbase>::kernel,
+# ::signed and ::signed-kernel in packages.list); this workflow builds a listed one only when its recipe
+# version is not live.
 
 on:
   workflow_dispatch:
@@ -73,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kernel: ${{ fromJSON(needs.plan.outputs.kernels) }}
+        include: ${{ fromJSON(needs.plan.outputs.kernels) }}
     steps:
       - uses: actions/checkout@v6
 
@@ -96,46 +97,19 @@ jobs:
           docker exec -e GH_TOKEN -e GITHUB_REPOSITORY arch runuser -u builder -- \
             python scripts/repo_safety.py snapshot "$GITHUB_WORKSPACE/published-assets.json"
 
-      - name: Stage the anti-cheat signing key
-        # The anti-cheat kernel is signed with the Secure Boot signer, whose certificate the
-        # repository carries. The key is written for this one build and removed after it.
-        if: matrix.kernel == 'mainstream-performance-eac' || matrix.kernel == 'systemd-boot-mainstream-signed'
-        env:
-          EAC_SIGNER_KEY: ${{ secrets.EAC_SIGNER_KEY }}
-        run: |
-          if [ -z "$EAC_SIGNER_KEY" ]; then
-            echo "::error title=No anti-cheat signing key::add the EAC_SIGNER_KEY secret; the anti-cheat kernel is never built unsigned"
-            exit 1
-          fi
-          docker exec -e EAC_SIGNER_KEY arch bash -c '
-            install -d -m700 -o builder -g builder /home/builder/eac
-            (umask 077; printf "%s\n" "$EAC_SIGNER_KEY" > /home/builder/eac/signer.key)
-            chown builder:builder /home/builder/eac/signer.key'
-
       - name: Build ${{ matrix.kernel }}
-        env:
-          GPGKEY: ${{ secrets.GPG_KEY_ID }}
-        run: |
-          sign=()
-          case "${{ matrix.kernel }}" in
-            mainstream-performance-eac|systemd-boot-mainstream-signed)
-              sign=(_eac_sbsign_key=/home/builder/eac/signer.key
-                    _eac_sbsign_cert="$GITHUB_WORKSPACE/keys/secure-boot/mainstream-secure-boot-signer.crt") ;;
-          esac
-          docker exec -e GPGKEY arch runuser -u builder -- env \
-            CI=true PUBLISHED_ASSETS="$GITHUB_WORKSPACE/published-assets.json" OUTDIR="$GITHUB_WORKSPACE/out" \
-            BUILDDIR=/build MAKEFLAGS="-j$(nproc)" "${sign[@]}" \
-            bash build-kernel.sh build "${{ matrix.kernel }}"
-          df -h / /mnt || true
-
-      - name: Remove the anti-cheat signing key
-        if: always() && (matrix.kernel == 'mainstream-performance-eac' || matrix.kernel == 'systemd-boot-mainstream-signed')
-        run: docker exec arch rm -rf /home/builder/eac || true
+        # Only a signed entry is given the Secure Boot signer, whose certificate the repository carries.
+        uses: ./.github/actions/kernel-runner/build
+        with:
+          kernel: ${{ matrix.kernel }}
+          signed: ${{ matrix.signed }}
+          signer-key: ${{ matrix.signed && secrets.EAC_SIGNER_KEY || '' }}
+          gpg-key: ${{ secrets.GPG_KEY_ID }}
 
       - name: Boot ${{ matrix.kernel }}
         # A kernel that does not boot, or whose modules do not load cleanly, is not published.
+        if: matrix.boot
         run: |
-          grep -qx "${{ matrix.kernel }}::kernel" packages.list || { echo "not a kernel, nothing to boot"; exit 0; }
           docker exec arch runuser -u builder -- bash -c \
             'for pkg in out/"$1"-[0-9]*.pkg.tar.zst; do bash scripts/boot-test-kernel.sh "$pkg" || exit 1; done' \
             _ "${{ matrix.kernel }}"

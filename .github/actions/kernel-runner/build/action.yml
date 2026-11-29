@@ -1,0 +1,65 @@
+name: Kernel build
+description: >-
+  Build one build-kernel.sh plan entry in the kernel-runner container. A signed entry is built with
+  the Secure Boot signer, whose key is written for this one build and removed after it, even on failure.
+
+inputs:
+  kernel:
+    description: The pkgbase to build
+    required: true
+  signed:
+    description: Whether the entry is signed with the Secure Boot signer (the plan's "signed")
+    required: true
+  signer-key:
+    description: The Secure Boot signer's private key; pass it only to signed entries
+    required: false
+    default: ''
+  gpg-key:
+    description: Key id the packages are signed with; empty builds them unsigned
+    required: false
+    default: ''
+  src-dir:
+    description: Workspace directory whose source tarballs replace the recipe's download, when it has any
+    required: false
+    default: ''
+  log:
+    description: File the build output is also written to
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Build ${{ inputs.kernel }}
+      shell: bash
+      env:
+        KERNEL: ${{ inputs.kernel }}
+        SIGNED: ${{ inputs.signed }}
+        EAC_SIGNER_KEY: ${{ inputs.signer-key }}
+        GPGKEY: ${{ inputs.gpg-key }}
+        SRC_DIR: ${{ inputs.src-dir }}
+        LOG: ${{ inputs.log }}
+      run: |
+        sign=()
+        if [ "$SIGNED" = true ]; then
+          if [ -z "$EAC_SIGNER_KEY" ]; then
+            echo "::error title=No anti-cheat signing key::add the EAC_SIGNER_KEY secret; the anti-cheat kernel is never built unsigned"
+            exit 1
+          fi
+          trap 'docker exec arch rm -rf /home/builder/eac || true' EXIT
+          docker exec -e EAC_SIGNER_KEY arch bash -c '
+            install -d -m700 -o builder -g builder /home/builder/eac
+            (umask 077; printf "%s\n" "$EAC_SIGNER_KEY" > /home/builder/eac/signer.key)
+            chown builder:builder /home/builder/eac/signer.key'
+          sign=(_eac_sbsign_key=/home/builder/eac/signer.key
+                _eac_sbsign_cert="$GITHUB_WORKSPACE/keys/secure-boot/mainstream-secure-boot-signer.crt")
+        fi
+        unset EAC_SIGNER_KEY
+        # A new release builds from the tarballs made from the fork tags before they are pushed.
+        srcurl=
+        if [ -n "$SRC_DIR" ] && compgen -G "$SRC_DIR/*.tar.gz" >/dev/null; then srcurl="file://$GITHUB_WORKSPACE/$SRC_DIR"; fi
+        docker exec -e GPGKEY arch runuser -u builder -- env \
+          CI=true PUBLISHED_ASSETS="$GITHUB_WORKSPACE/published-assets.json" OUTDIR="$GITHUB_WORKSPACE/out" \
+          BUILDDIR=/build MAKEFLAGS="-j$(nproc)" ${srcurl:+_srcurl="$srcurl"} "${sign[@]}" \
+          bash build-kernel.sh build "$KERNEL" 2>&1 | tee "${LOG:-/dev/null}"
+        df -h / /mnt || true

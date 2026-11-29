@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# build-kernel.sh: build the kernels and signed boot files that packages.list marks <pkgbase>::kernel
-# and <pkgbase>::signed, and add them to the signed [mainstream] repo. Used by .github/workflows/kernels.yml; build-repo.sh only keeps their
-# published builds.
+# build-kernel.sh: build the kernels and signed boot files that packages.list marks <pkgbase>::kernel,
+# <pkgbase>::signed and <pkgbase>::signed-kernel, and add them to the signed [mainstream] repo. Used by
+# .github/workflows/kernels.yml and kernel-update.yml; build-repo.sh only keeps their published builds.
 #
-#   build-kernel.sh plan              JSON list of listed kernels whose recipe version is not live
+#   build-kernel.sh plan              JSON list of {"kernel", "boot", "signed"} for each listed entry
+#                                     whose recipe version is not live
 #   build-kernel.sh build <pkgbase>   build and sign one kernel into OUTDIR
 #   build-kernel.sh assemble          add every live package OUTDIR does not replace, write the db
 #
@@ -20,8 +21,10 @@ LIST="$ROOT/packages.list"
 [ -n "${PUBLISHED_ASSETS:-}" ] && [ -r "$PUBLISHED_ASSETS" ] \
     || { echo "a readable published asset snapshot is required" >&2; exit 1; }
 
+# "<pkgbase> <tag>" for each entry this script builds.
 kernels() {
-    sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//' "$LIST" | sed -nE 's/^([^:]+)::(kernel|signed)$/\1/p'
+    sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//' "$LIST" \
+        | sed -nE 's/^([^:]+)::(kernel|signed|signed-kernel)$/\1 \2/p'
 }
 
 srcinfo() {
@@ -32,18 +35,21 @@ srcinfo() {
 }
 
 plan() {
-    local work name rc first=true
+    local work name tag boot signed rc first=true
     work="$(mktemp -d)"; trap 'rm -rf "$work"' RETURN
     printf '['
-    while IFS= read -r name; do
+    while read -r name tag; do
         srcinfo "$name" "$work/$name" >&2 || return 1
         python "$ROOT/scripts/repo_safety.py" is-published "$work/$name/.SRCINFO" "$PUBLISHED_ASSETS" >&2
         rc=$?
         case $rc in
         0) echo "$name: recipe version is live, nothing to build" >&2 ;;
         3) echo "$name: recipe version is not live, building" >&2
+           boot=false signed=false
+           case $tag in kernel|signed-kernel) boot=true ;; esac
+           case $tag in signed|signed-kernel) signed=true ;; esac
            $first || printf ','
-           printf '"%s"' "$name"; first=false ;;
+           printf '{"kernel":"%s","boot":%s,"signed":%s}' "$name" "$boot" "$signed"; first=false ;;
         *) return 1 ;;
         esac
     done < <(kernels)
@@ -52,7 +58,8 @@ plan() {
 
 build() {
     local name="$1" dir deps d official=() sign=()
-    kernels | grep -qxF "$name" || { echo "$name is not listed as $name::kernel or $name::signed" >&2; return 1; }
+    kernels | cut -d' ' -f1 | grep -qxF "$name" \
+        || { echo "$name is not listed as $name::kernel, $name::signed or $name::signed-kernel" >&2; return 1; }
     dir="$(mktemp -d)/$name"
     srcinfo "$name" "$dir" || return 1
     deps="$(sed -nE 's/^[[:space:]]*(depends|makedepends|checkdepends) = //p' "$dir/.SRCINFO" \

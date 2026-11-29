@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kernel: ${{ fromJSON(needs.prepare.outputs.kernels) }}
+        include: ${{ fromJSON(needs.prepare.outputs.kernels) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -157,21 +157,19 @@ jobs:
 
       - name: Build ${{ matrix.kernel }}
         id: build
-        env:
-          GPGKEY: ${{ inputs.mode == 'update' && secrets.GPG_KEY_ID || '' }}
-        run: |
-          set -o pipefail
-          # A new release builds from the tarballs made from the fork tags before they are pushed.
-          srcurl=
-          if compgen -G 'prepared/src/*.tar.gz' >/dev/null; then srcurl="file://$GITHUB_WORKSPACE/prepared/src"; fi
-          docker exec -e GPGKEY arch runuser -u builder -- env \
-            CI=true PUBLISHED_ASSETS="$GITHUB_WORKSPACE/published-assets.json" OUTDIR="$GITHUB_WORKSPACE/out" \
-            BUILDDIR=/build MAKEFLAGS="-j$(nproc)" ${srcurl:+_srcurl="$srcurl"} \
-            bash build-kernel.sh build "${{ matrix.kernel }}" 2>&1 | tee build.log
-          df -h / /mnt || true
+        # Only a signed entry is given the Secure Boot signer, whose certificate the repository carries.
+        uses: ./.github/actions/kernel-runner/build
+        with:
+          kernel: ${{ matrix.kernel }}
+          signed: ${{ matrix.signed }}
+          signer-key: ${{ matrix.signed && secrets.EAC_SIGNER_KEY || '' }}
+          gpg-key: ${{ inputs.mode == 'update' && secrets.GPG_KEY_ID || '' }}
+          src-dir: prepared/src
+          log: build.log
 
       - name: Boot ${{ matrix.kernel }}
         id: boot
+        if: matrix.boot
         run: |
           set -o pipefail
           docker exec arch runuser -u builder -- bash -c \

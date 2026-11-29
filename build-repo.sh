@@ -115,7 +115,8 @@ sign=(); [ -n "${GPGKEY:-}" ] && sign=(--sign --key "$GPGKEY")
 # (xrizer and its lib32 and common halves) goes through makepkg once: one run
 # already leaves every package it produces in out/.
 declare -A base_done=()
-# Every package a ::kernel recipe makes or replaces, headers included, so the unlisted-package sweep keeps them.
+# Every package a ::kernel, ::signed or ::signed-kernel recipe makes or replaces, headers included, so the
+# unlisted-package sweep keeps them.
 kernel_pkgs=()
 
 # Import pinned upstream PGP keys so makepkg verifies source signatures without
@@ -326,7 +327,7 @@ build_package() {
 for entry in "${entries[@]}"; do
     name="${entry%%::*}"
     base="${entry##*::}"          # equals name when there is no ::
-    if [ "$base" = kernel ] || [ "$base" = signed ]; then
+    if [ "$base" = kernel ] || [ "$base" = signed ] || [ "$base" = signed-kernel ]; then
         # Kernels take hours and about 30 GB, and signed boot files need the Secure Boot
         # signer, so only .github/workflows/kernels.yml builds them.
         # This run keeps whatever build is live, at any version, and never fails over a missing one.

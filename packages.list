@@ -8,6 +8,7 @@
 #                       build keeps its published packages (headers too)
 #   <pkgbase>::signed   pkgbuilds/<pkgbase>, signed with the Secure Boot signer and
 #                       built only by kernels.yml, kept like a kernel
+#   <pkgbase>::signed-kernel  a ::kernel also signed with the Secure Boot signer
 # Blank lines and #-comments are ignored.
 #
 # Every entry here is FOSS and verified against the AUR, with one exception:
@@ -112,7 +113,7 @@ ckbcomp
 python312
 mainstream::kernel
 mainstream-performance::kernel
-mainstream-performance-eac::kernel
+mainstream-performance-eac::signed-kernel
 systemd-boot-mainstream-signed::signed
 mainstream-eac-signing-key::local
 nvidia-580xx-utils
