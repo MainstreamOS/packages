@@ -58,20 +58,14 @@ sudo pacman -S --needed --noconfirm --asdeps lib32-libglvnd lib32-mesa
 # Build deps held at an older release because the current one is broken. Each
 # is installed from the Arch archive up front and then withheld from every
 # dependency install below, so nothing can quietly pull the broken one back in.
-#   gradle -> 9.7.0 compiles Kotlin DSL scripts against a prebuilt public API
-#             jar, which it ships in a new lib/api/ directory. Arch's PKGBUILD
-#             copies lib/, lib/plugins/ and lib/agents/ by name and not
-#             recursively, so that directory never reaches the package and any
-#             .gradle.kts build dies at configure time looking for the module.
-#             Both limine packages build limine-entry-tool with the system
-#             gradle, and its scripts are Kotlin.
-declare -A PINS=( [gradle]="gradle-9.6.1-1-any.pkg.tar.zst" )
+# Entries are name=package file, for example [gradle]="gradle-9.6.1-1-any.pkg.tar.zst".
+declare -A PINS=()
 
 # What the repos' package has to contain before a pin is pointless. A version
 # number cannot answer that and would eventually lie: a newer gradle built with
 # the same PKGBUILD drops the same directory, and a bare version bump would read
 # as a fix.
-declare -A PIN_FIXED_WHEN=( [gradle]="usr/share/java/gradle/lib/api/" )
+declare -A PIN_FIXED_WHEN=()
 
 for pin in "${!PINS[@]}"; do
     file="${PINS[$pin]}"
