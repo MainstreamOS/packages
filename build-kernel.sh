@@ -62,7 +62,9 @@ build() {
         || { echo "$name is not listed as $name::kernel, $name::signed or $name::signed-kernel" >&2; return 1; }
     dir="$(mktemp -d)/$name"
     srcinfo "$name" "$dir" || return 1
-    deps="$(sed -nE 's/^[[:space:]]*(depends|makedepends|checkdepends) = //p' "$dir/.SRCINFO" \
+    # Each package's own depends are for installing it (the NVIDIA modules name the NVIDIA userspace).
+    deps="$({ sed -nE 's/^[[:space:]]*(makedepends|checkdepends) = //p' "$dir/.SRCINFO"
+              sed -nE '/^pkgname = /q; s/^[[:space:]]*depends = //p' "$dir/.SRCINFO"; } \
         | sed -E 's/[<>=:].*//' | sort -u)"
     while IFS= read -r d; do
         [ -n "$d" ] && pacman -Sp "$d" </dev/null >/dev/null 2>&1 && official+=("$d")

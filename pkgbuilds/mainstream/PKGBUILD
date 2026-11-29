@@ -11,6 +11,7 @@
 : "${_preempt:=}"
 : "${_hugepage:=}"
 : "${_eac:=no}"
+: "${_nvidia_modules:=no}"
 : "${_eac_sbsign_key:=}"
 : "${_eac_sbsign_cert:=}"
 
@@ -61,6 +62,24 @@ BUILD_FLAGS=()
 
 _die() { error "$@"; exit 1; }
 
+if [ "$_nvidia_modules" = yes ]; then
+  _nvidia_open=NVIDIA-kernel-module-source-$_nvidia_open_ver
+  _nvidia_580xx=NVIDIA-Linux-x86_64-$_nvidia_580xx_ver
+  source+=(
+    "https://download.nvidia.com/XFree86/NVIDIA-kernel-module-source/$_nvidia_open.tar.xz"
+    "https://download.nvidia.com/XFree86/Linux-x86_64/$_nvidia_580xx_ver/$_nvidia_580xx.run"
+    nvidia-580xx-0001-Enable-atomic-kernel-modesetting-by-default.patch
+    nvidia-580xx-0002-Fix-hardware-cursor-crash.patch
+  )
+  sha256sums+=("$_nvidia_open_sha256"
+               "$_nvidia_580xx_sha256"
+               '163c57160cc1033020680f638b44ebd94b496152dcd8951e87d5077d4d5c2009'
+               'c1a1cf05dd12efd67858180461ad97a6ebe206b55b56df207854b322ce734613')
+fi
+
+_headers_optdepends=()
+[ "$_eac" = yes ] || _headers_optdepends=("$pkgbase-headers: headers and scripts for building modules")
+
 if [ "$_use_llvm_lto" != none ]; then
   makedepends+=(clang lld llvm)
   BUILD_FLAGS=(CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1)
@@ -92,6 +111,18 @@ _expect() {
 prepare() {
   if [ "$_eac" = yes ] && { [ -z "$_eac_sbsign_key" ] || [ -z "$_eac_sbsign_cert" ]; }; then
     _die "_eac_sbsign_key and _eac_sbsign_cert have to be set, an unsigned kernel does not pass the Easy Anti-Cheat checks"
+  fi
+
+  if [ "$_nvidia_modules" = yes ]; then
+    echo "Preparing the NVIDIA modules..."
+    rm -rf "$_nvidia_580xx"
+    sh "$_nvidia_580xx.run" --extract-only
+    local patch
+    for patch in nvidia-580xx-*.patch; do
+      patch -Np1 -d "$_nvidia_580xx/kernel" -i "$srcdir/$patch"
+    done
+    sed -i -e 's/^  HOSTNAME.*/  HOSTNAME = echo mainstreamos/' -e "s/^WHOAMI.*/WHOAMI = echo $pkgbase/" \
+      -e 's/^DATE.*/DATE = date -r version.mk/' "$_nvidia_open/utils.mk"
   fi
 
   cd $_srcname
@@ -236,7 +267,16 @@ prepare() {
 build() {
   cd $_srcname
   make "${BUILD_FLAGS[@]}" all
-  make -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1
+  [ "$_eac" = yes ] || make -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1
+
+  if [ "$_nvidia_modules" = yes ]; then
+    local nvidia_flags=(SYSSRC="$PWD" SYSOUT="$PWD" KERNEL_UNAME="$(<version)" IGNORE_PREEMPT_RT_PRESENCE=1)
+    echo "Building the NVIDIA open modules..."
+    CFLAGS= CXXFLAGS= LDFLAGS= make -C "$srcdir/$_nvidia_open" "${BUILD_FLAGS[@]}" "${nvidia_flags[@]}" \
+      IGNORE_CC_MISMATCH=yes modules
+    echo "Building the NVIDIA 580xx modules..."
+    CFLAGS= CXXFLAGS= LDFLAGS= make -C "$srcdir/$_nvidia_580xx/kernel" "${BUILD_FLAGS[@]}" "${nvidia_flags[@]}" modules
+  fi
 }
 
 _package() {
@@ -247,7 +287,7 @@ _package() {
     kmod
   )
   optdepends=(
-    "$pkgbase-headers: headers and scripts for building modules"
+    "${_headers_optdepends[@]}"
     'linux-firmware: firmware images needed for some devices'
     'scx-scheds: to use sched-ext schedulers'
     'wireless-regdb: to set the correct wireless channels of your country'
@@ -395,10 +435,60 @@ _package-headers() {
   ln -sr "$builddir" "$pkgdir/usr/src/$pkgbase"
 }
 
-pkgname=(
-  "$pkgbase"
-  "$pkgbase-headers"
-)
+_nvidia_install() {
+  local from="$1" license="$2" key cert hash strip=strip module ko release shipped=()
+  cd "$srcdir/$_srcname"
+  release="$(<version)"
+  local modulesdir="$pkgdir/usr/lib/modules/$release/extramodules"
+  key="$(scripts/config -s MODULE_SIG_KEY)"
+  hash="$(scripts/config -s MODULE_SIG_HASH)"
+  [ -n "$key" ] && [ "$key" != undef ] || _die "The kernel config sets no CONFIG_MODULE_SIG_KEY"
+  [ -n "$hash" ] && [ "$hash" != undef ] || _die "The kernel config sets no CONFIG_MODULE_SIG_HASH"
+  [[ $key = /* ]] || key="$PWD/$key"
+  cert="$PWD/certs/signing_key.x509"
+  [ -f "$key" ] && [ -f "$cert" ] || _die "The kernel build's module signing key is missing"
+  [ "$_use_llvm_lto" = none ] || strip=llvm-strip
+
+  echo "Installing and signing the NVIDIA modules..."
+  install -dm755 "$modulesdir"
+  for module in nvidia nvidia-modeset nvidia-drm nvidia-uvm nvidia-peermem; do
+    if [ ! -f "$from/$module.ko" ]; then
+      [ "$module" = nvidia-peermem ] || _die "$from/$module.ko was not built"
+      continue
+    fi
+    ko="$modulesdir/$module.ko"
+    install -m644 "$from/$module.ko" "$ko"
+    "$strip" --strip-debug "$ko"
+    scripts/sign-file "$hash" "$key" "$cert" "$ko"
+    tail -c 28 "$ko" | cmp -s - <(printf '~Module signature appended~\n') || _die "$module.ko is not signed"
+    zstd -19 -q --rm "$ko"
+    shipped+=("$module")
+  done
+  printf "override %s $release extramodules\n" "${shipped[@]}" | install -Dm644 /dev/stdin "$pkgdir/usr/lib/depmod.d/$pkgname.conf"
+  install -Dm644 "$license" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+_package-nvidia-open() {
+  pkgdesc="NVIDIA open kernel modules $_nvidia_open_ver for the $pkgdesc kernel"
+  depends=("$pkgbase=$pkgver-$pkgrel" "nvidia-utils=$_nvidia_open_ver")
+  conflicts=("$pkgbase-nvidia-580xx")
+  license=('MIT AND GPL-2.0-only')
+
+  _nvidia_install "$srcdir/$_nvidia_open/kernel-open" "$srcdir/$_nvidia_open/COPYING"
+}
+
+_package-nvidia-580xx() {
+  pkgdesc="NVIDIA kernel modules $_nvidia_580xx_ver for the $pkgdesc kernel"
+  depends=("$pkgbase=$pkgver-$pkgrel" "nvidia-580xx-utils=$_nvidia_580xx_ver")
+  conflicts=("$pkgbase-nvidia-open")
+  license=(LicenseRef-NVIDIA-Driver-License-Agreement)
+
+  _nvidia_install "$srcdir/$_nvidia_580xx/kernel" "$srcdir/$_nvidia_580xx/LICENSE"
+}
+
+pkgname=("$pkgbase")
+[ "$_eac" = yes ] || pkgname+=("$pkgbase-headers")
+[ "$_nvidia_modules" != yes ] || pkgname+=("$pkgbase-nvidia-open" "$pkgbase-nvidia-580xx")
 for _p in "${pkgname[@]}"; do
   eval "package_$_p() {
     $(declare -f "_package${_p#$pkgbase}")

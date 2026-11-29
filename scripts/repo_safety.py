@@ -80,6 +80,8 @@ def database(path):
         if not re.fullmatch(r"[0-9a-f]{64}", digest) or name in packages:
             raise ValueError(f"invalid or duplicate database entry: {name}")
         packages[name] = {"sha256": digest, "size": int(fields["%CSIZE%"])}
+        if "%BASE%" in fields:
+            packages[name]["base"] = fields["%BASE%"]
     if not packages:
         raise ValueError("empty repository database")
     return packages
@@ -247,11 +249,19 @@ def package_replaces(srcinfo):
     return {name: names or base for name, names in sections.items()}
 
 
-def built_replaces(path):
-    """The names a built package replaces, from its .PKGINFO."""
-    info = run("bsdtar", "-xOf", str(path), ".PKGINFO", capture_output=True, text=True).stdout
-    return {bare_name(line.removeprefix("replaces = ")) for line in info.splitlines()
-            if line.startswith("replaces = ")}
+def pkginfo(path):
+    """The fields of a built package's .PKGINFO, each as a list of values."""
+    fields = {}
+    for line in run("bsdtar", "-xOf", str(path), ".PKGINFO", capture_output=True, text=True).stdout.splitlines():
+        key, sep, value = line.partition(" = ")
+        if sep:
+            fields.setdefault(key, []).append(value)
+    return fields
+
+
+def built_replaces(info):
+    """The names a built package replaces."""
+    return {bare_name(value) for value in info.get("replaces", [])}
 
 
 def parse_pkgrel(value):
@@ -318,7 +328,7 @@ def current_packages(state):
     for filename, record in state["current"].items():
         split = split_filename(filename)
         if split:
-            packages[split["name"]] = dict(split, filename=filename,
+            packages[split["name"]] = dict(split, filename=filename, base=record.get("base"),
                                            sha256=record["sha256"], size=record["size"])
     return packages
 
@@ -465,13 +475,19 @@ def assemble(snapshot_path, out_dir):
              if (split := split_filename(path.name))}
     if not built:
         raise ValueError("no new packages to publish")
+    infos = {path: pkginfo(path) for path in built}
     # A live package a new one replaces goes too; left in, it could still be installed in place of its replacement.
-    replaced = set(built.values()).union(*map(built_replaces, built))
+    replaced = set(built.values()).union(*map(built_replaces, infos.values()))
+    # So does a split package its rebuilt pkgbase no longer makes, which would otherwise stay listed for good.
+    bases = {base for info in infos.values() for base in info.get("pkgbase", [])}
     assets = {asset["name"] for asset in state["assets"]}
     needed_files = []
     for name, rec in sorted(current_packages(state).items()):
         if name in replaced:
             print(f"  replacing {rec['filename']}")
+            continue
+        if rec["base"] in bases:
+            print(f"  dropping {rec['filename']}: {rec['base']} no longer builds it")
             continue
         if rec["filename"] not in assets or rec["filename"] + ".sig" not in assets:
             raise ValueError(f"live package without its release asset: {rec['filename']}")
