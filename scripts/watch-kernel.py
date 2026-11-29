@@ -4,21 +4,29 @@
 A newer linux of the same series in core starts kernel-update.yml in update mode; one in core-testing starts it
 in check mode (build and boot only), so a pick that no longer applies shows up before Arch ships. Each
 version is tried once per mode; a failed run opens its own issue, and a run is repeated by hand. A new series
-is never attempted: it is reported in one issue, since its picks are taken again by hand."""
+is never attempted: it is reported in one issue, since its picks are taken again by hand.
+
+When extra's nvidia-utils or [mainstream]'s nvidia-580xx-utils is at another version than the NVIDIA module
+pins of a kernel that builds them (scripts/nvidia_pins.py), kernel-update.yml is started in nvidia mode. A
+kernel update goes first and takes the current NVIDIA versions itself; the NVIDIA move is next when that update
+was already tried, and goes before a check."""
 
 import base64
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import sys
 import urllib.error
 import urllib.request
 
+import nvidia_pins
 from repo_safety import gh, marked_issues
 
 ARCH = "https://archlinux.org/packages/{repo}/x86_64/linux/json/"
 RECIPE = "pkgbuilds/mainstream/PKGBUILD"
+LIST = "packages.list"
 CACHYOS = "https://github.com/CachyOS/linux"
 OMARCHY = "repos/omacom/omarchy-pkgs/contents/pkgbuilds/linux-omarchy/PKGBUILD"
 MARK = "<!-- kernel-watch "
@@ -185,6 +193,33 @@ def decide(core, testing, ours, ours_rel):
     return "level", None
 
 
+def kernel_recipes(list_path=LIST):
+    """The PKGBUILD of each <pkgbase>::kernel and ::signed-kernel entry, as kernel-update.sh reads them."""
+    recipes = []
+    for line in Path(list_path).read_text().splitlines():
+        match = re.fullmatch(r"([^:\s]+)::(kernel|signed-kernel)", line.partition("#")[0].strip())
+        if match:
+            recipes.append(str(Path(list_path).parent / "pkgbuilds" / match[1] / "PKGBUILD"))
+    return recipes
+
+
+def nvidia_target(recipes, src=None):
+    """The <open>+<580xx> versions to move the NVIDIA module pins to, or None when they are level."""
+    state = nvidia_pins.status(recipes, src)
+    for name, recipe in state["recipes"].items():
+        print(f"{name}: NVIDIA modules {recipe['pins']['_nvidia_open_ver']}+{recipe['pins']['_nvidia_580xx_ver']}")
+    print(f"Shipped: nvidia-utils {state['shipped']['open']} (extra), "
+          f"nvidia-580xx-utils {state['shipped']['580xx']} ([mainstream]).")
+    return state["target"]
+
+
+def runs(action, version, nvidia):
+    """The kernel-update.yml runs worth starting, as (mode, version), first choice first: update, nvidia, check."""
+    kernel = [(action, version)] if action in ("update", "check") else []
+    moves = [("nvidia", nvidia)] if nvidia else []
+    return kernel + moves if action == "update" else moves + kernel
+
+
 def report_series(repository, core, ours, ours_rel, testing):
     watch_issues = marked_issues(repository, MARK)
     version = full(core)
@@ -210,19 +245,22 @@ def report_series(repository, core, ours, ours_rel, testing):
 
 
 def start(repository, action, version):
-    """Run kernel-update.yml once per mode and version; its run name is "Kernel <mode> <version>"."""
+    """Run kernel-update.yml once per mode and version; its run name is "Kernel <mode> <version>".
+
+    Returns "started", "busy" while a run is queued or running, or "tried" when this one already ran."""
     runs = json.loads(gh("run", "list", "--repo", repository, "--workflow", WORKFLOW, "--limit", "200",
                          "--json", "displayTitle,status,conclusion"))
     if any(r.get("status") != "completed" for r in runs):
         print("A kernel update run is queued or running; trying again on the next schedule.")
-        return
+        return "busy"
     title = f"Kernel {action} {version}"
     # A cancelled run (a newer one replaced it while waiting) is tried again; anything else is repeated by hand.
     if any(r.get("displayTitle") == title and r.get("conclusion") != "cancelled" for r in runs):
         print(f"Already tried: {title}. Run the Update kernels workflow by hand to try again.")
-        return
+        return "tried"
     gh("workflow", "run", WORKFLOW, "--repo", repository, "-f", f"mode={action}", "-f", f"archpkg={version}")
     print(f"Started: {title}")
+    return "started"
 
 
 def watch(repository, recipe_path=RECIPE):
@@ -240,17 +278,32 @@ def watch(repository, recipe_path=RECIPE):
 
     action, version = decide(core, testing, ours, ours_rel)
     if action == "level":
-        print("Level with Arch; nothing to do.")
+        print("Level with Arch.")
     elif action == "series":
         newer = full(testing) if testing and (parse(testing["pkgver"]), release(testing["pkgrel"])) > \
             (parse(core["pkgver"]), release(core["pkgrel"])) else None
         report_series(repository, core, ours, ours_rel, newer)
-    else:
-        start(repository, action, version)
+    nvidia, failure = None, None
+    try:
+        nvidia = nvidia_target(kernel_recipes(Path(recipe_path).parents[2] / LIST))
+    except (nvidia_pins.PinError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        # A kernel run does not wait on the NVIDIA reads; the watch still fails afterwards.
+        print(f"::warning::the NVIDIA module pins could not be checked: {error}")
+        failure = error
+    wanted = runs(action, version, nvidia)
+    # A kernel update that was already tried, or a busy workflow, leaves the next run its turn.
+    for run in wanted:
+        if start(repository, *run) == "started":
+            break
+    if not wanted and action != "series" and not failure:
+        print("Nothing to do.")
+    if failure:
+        raise failure
 
 
 if __name__ == "__main__":
     try:
         watch(os.environ.get("GITHUB_REPOSITORY", "MainstreamOS/packages"))
-    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError,
+            nvidia_pins.PinError) as error:
         sys.exit(f"::error::kernel watch failed: {error}")

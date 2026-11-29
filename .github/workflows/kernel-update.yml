@@ -5,18 +5,20 @@ run-name: Kernel ${{ inputs.mode }} ${{ inputs.archpkg }}
 # core-testing (check), and by hand the same way. The fork branches are rebased onto Arch's new tag and the
 # recipes take Arch's new config; both kernels are built and boot-tested; only then does an update push the
 # fork branches and tags, publish the packages and commit the recipes. A check stops after the boot test.
+# The nvidia mode moves only the NVIDIA module pins of the kernels that build them, when extra's nvidia-utils
+# or [mainstream]'s nvidia-580xx-utils moves, and builds, boots and publishes those kernels the same way.
 # Any failure opens an issue for that Arch version and stage instead (scripts/kernel-issue.py).
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'update: build, boot-test and publish; check: build and boot-test only'
+        description: 'update: build, boot-test and publish; check: build and boot-test only; nvidia: move the NVIDIA module pins, then as update'
         type: choice
-        options: [update, check]
+        options: [update, check, nvidia]
         default: update
       archpkg:
-        description: "Arch's linux package to move to, for example 7.3.6.arch1-1"
+        description: "Arch's linux package to move to, for example 7.3.6.arch1-1; for nvidia, <open>+<580xx>, for example 620.73.04+580.196.07"
         required: true
 
 permissions: {}
@@ -56,11 +58,15 @@ jobs:
         id: prepare
         env:
           ARCHPKG: ${{ inputs.archpkg }}
+          MODE: ${{ inputs.mode }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -o pipefail
           echo "base=$(runuser -u builder -- git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          runuser -u builder -- env OUT="$GITHUB_WORKSPACE/prepared" \
-            bash scripts/kernel-update.sh prepare "$ARCHPKG" 2>&1 | tee prepare.log
+          command=prepare
+          [ "$MODE" != nvidia ] || command=nvidia
+          runuser -u builder -- env OUT="$GITHUB_WORKSPACE/prepared" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            bash scripts/kernel-update.sh "$command" "$ARCHPKG" 2>&1 | tee prepare.log
           . prepared/update.env
           echo "kind=$KIND" >> "$GITHUB_OUTPUT"
           if [ -f prepared/summary.md ]; then cat prepared/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
@@ -138,7 +144,7 @@ jobs:
         run: docker exec arch runuser -u builder -- git apply prepared/recipes.patch
 
       - name: Import signing key
-        if: inputs.mode == 'update'
+        if: inputs.mode != 'check'
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
@@ -163,7 +169,7 @@ jobs:
           kernel: ${{ matrix.kernel }}
           signed: ${{ matrix.signed }}
           signer-key: ${{ matrix.signed && secrets.EAC_SIGNER_KEY || '' }}
-          gpg-key: ${{ inputs.mode == 'update' && secrets.GPG_KEY_ID || '' }}
+          gpg-key: ${{ inputs.mode != 'check' && secrets.GPG_KEY_ID || '' }}
           src-dir: prepared/src
           log: build.log
 
@@ -207,7 +213,7 @@ jobs:
   publish:
     needs: [prepare, build]
     if: >-
-      always() && inputs.mode == 'update' && needs.prepare.result == 'success'
+      always() && inputs.mode != 'check' && needs.prepare.result == 'success'
       && needs.prepare.outputs.kind != 'none'
       && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest

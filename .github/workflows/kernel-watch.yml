@@ -2,7 +2,9 @@ name: Watch for a new Arch kernel
 
 # The mainstream kernel is Arch's kernel plus Mainstream's fixes. A newer Arch linux of
 # the same series starts kernel-update.yml (an update from core, a build-only check
-# from core-testing); a new series is reported in an issue and taken by hand.
+# from core-testing); a new series is reported in an issue and taken by hand. When extra's
+# nvidia-utils or [mainstream]'s nvidia-580xx-utils leaves the anti-cheat kernel's NVIDIA module
+# pins behind, it starts kernel-update.yml in nvidia mode.
 on:
   schedule:
     - cron: "23 */6 * * *"
@@ -24,7 +26,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Act on an Arch linux newer than the one the mainstream kernel is built on
+      - name: Act on a newer Arch linux or NVIDIA driver than the kernels are built with
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/watch-kernel.py

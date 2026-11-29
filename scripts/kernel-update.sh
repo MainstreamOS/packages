@@ -5,6 +5,9 @@
 #   kernel-update.sh prepare <archpkg>   rebase the fork (rebase-kernel.sh), take Arch's config, update the
 #                                        recipes in this checkout; writes OUT/update.env, OUT/recipes.patch,
 #                                        OUT/summary.md, and for a new release OUT/src/*.tar.gz, OUT/fork.bundle
+#   kernel-update.sh nvidia <versions>   move the NVIDIA module pins of the recipes that build them to the
+#                                        userspace the repositories ship (scripts/nvidia_pins.py); <versions>
+#                                        is the watcher's <open>+<580xx>; writes the same OUT files
 #   kernel-update.sh push                push the new fork branches and tags from OUT/fork.bundle, then check
 #                                        that GitHub's tag archives are the trees the recipes name
 #   kernel-update.sh commit              commit the recipe changes in this checkout and push them
@@ -44,6 +47,22 @@ fail() {
     exit 1
 }
 field() { sed -nE "s/^$1=(.*)$/\1/p" "$ROOT/pkgbuilds/$2/PKGBUILD"; }
+# The recipes that build NVIDIA modules, as paths to their PKGBUILDs.
+nvidia_recipes() {
+    local name
+    for name in "${RECIPES[@]}"; do
+        grep -qxF ': "${_nvidia_modules:=yes}"' "$ROOT/pkgbuilds/$name/PKGBUILD" && echo "$ROOT/pkgbuilds/$name/PKGBUILD"
+    done
+    return 0
+}
+take_nvidia() {
+    # take_nvidia [--no-bump]: the current NVIDIA versions for every recipe that builds the modules
+    local recipes
+    mapfile -t recipes < <(nvidia_recipes)
+    [ ${#recipes[@]} -gt 0 ] || return 0
+    python3 "$ROOT/scripts/nvidia_pins.py" update "$@" "${recipes[@]}" 2>&1 | tee -a "$OUT/nvidia.log" \
+        || fail "The NVIDIA module pins could not be moved:" '```' "$(tail -n 20 "$OUT/nvidia.log")" '```'
+}
 
 version_key() {
     # 7.3.6.arch1-2 -> "7 3 6 1 2 0", sortable by sort -n on each column
@@ -160,6 +179,10 @@ prepare() {
                 || fail "update-kernel-recipe.sh $tag failed:" '```' "$(tail -n 20 "$OUT/recipe.log")" '```'
         fi
     done
+    stage=nvidia
+    # The kernel update already raises pkgrel.
+    take_nvidia --no-bump
+    stage=recipe
     if command -v makepkg >/dev/null; then
         for name in "${RECIPES[@]}"; do
             (cd "$ROOT/pkgbuilds/$name" && makepkg --printsrcinfo >/dev/null) || fail "pkgbuilds/$name does not parse after the update."
@@ -187,6 +210,10 @@ prepare() {
         echo "- \`mainstream\`: \`$default_tag\`"
         echo "- \`mainstream-performance\` and \`-eac\`: \`$perf_tag\`"
         echo "- Config: Arch's \`config.x86_64\` of $archpkg."
+        if [ -s "$OUT/nvidia.log" ]; then
+            echo "- NVIDIA modules:"
+            sed 's/^/  - /' "$OUT/nvidia.log"
+        fi
         if [ "$kind" = release ]; then
             echo
             echo "### Rebase"
@@ -196,11 +223,42 @@ prepare() {
     cat "$OUT/summary.md"
 }
 
+nvidia() {
+    local want="$1" recipes name paths=()
+    stage=nvidia
+    [[ "$want" =~ ^[0-9]+(\.[0-9]+)+\+[0-9]+(\.[0-9]+)+$ ]] || fail "'$want' is not <open version>+<580xx version>."
+    mapfile -t recipes < <(nvidia_recipes)
+    [ ${#recipes[@]} -gt 0 ] || fail "No kernel recipe in packages.list builds NVIDIA modules (_nvidia_modules=yes)."
+    for name in "${recipes[@]}"; do paths+=("${name#"$ROOT/"}"); done
+    take_nvidia
+    if git -C "$ROOT" diff --quiet -- "${paths[@]}"; then
+        echo "The NVIDIA module pins already match the repositories; nothing to do."
+        printf 'KIND=none\nARCHPKG=%s\n' "$want" > "$OUT/update.env"
+        return 0
+    fi
+    if command -v makepkg >/dev/null; then
+        for name in "${paths[@]}"; do
+            (cd "$ROOT/${name%/PKGBUILD}" && makepkg --printsrcinfo >/dev/null) || fail "$name does not parse after the update."
+        done
+    fi
+    git -C "$ROOT" diff --binary -- "${paths[@]}" > "$OUT/recipes.patch"
+    local now
+    now="$(sed -nE 's/^.*NVIDIA modules [^ ]+ -> ([^ ,]+).*$/\1/p' "$OUT/nvidia.log" | head -n 1)"
+    printf 'KIND=nvidia\nARCHPKG=%s\nNVIDIA=%s\n' "$want" "$now" > "$OUT/update.env"
+    {
+        echo "NVIDIA modules for the kernels that build them, at extra's nvidia-utils and [mainstream]'s nvidia-580xx-utils:"
+        echo
+        sed 's/^/- /' "$OUT/nvidia.log"
+        if [ "$now" != "$want" ]; then echo; echo "The watcher asked for $want; the repositories ship $now by now."; fi
+    } > "$OUT/summary.md"
+    cat "$OUT/summary.md"
+}
+
 push() {
     stage=publish
     # shellcheck source=/dev/null
     . "$OUT/update.env"
-    [ "$KIND" = release ] || { echo "An Arch rebuild has nothing to push to the fork."; return 0; }
+    [ "$KIND" = release ] || { echo "Only a new release has fork branches and tags to push."; return 0; }
     [ -n "${KERNEL_FORK_TOKEN:-}" ] || fail "KERNEL_FORK_TOKEN is not set; the fork tags cannot be pushed."
     if [ ! -e "$FORK" ]; then
         git init -q "$FORK"
@@ -242,10 +300,16 @@ commit() {
         echo "The recipes already name $ARCHPKG."
         return 0
     fi
+    local message
+    if [ "$KIND" = nvidia ]; then
+        message=("kernels: build the anti-cheat NVIDIA modules from $NVIDIA"
+                 "The open modules follow extra's nvidia-utils and the 580xx modules [mainstream]'s nvidia-580xx-utils.")
+    else
+        message=("kernels: move to Arch linux $ARCHPKG" "Built from $DEFAULT_TAG and $PERF_TAG with Arch's config for $ARCHPKG.")
+    fi
     git add -- "${paths[@]}"
     git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-        commit -q -m "kernels: move to Arch linux $ARCHPKG" \
-        -m "Built from $DEFAULT_TAG and $PERF_TAG with Arch's config for $ARCHPKG." -- "${paths[@]}"
+        commit -q -m "${message[0]}" -m "${message[1]}" -- "${paths[@]}"
     local auth=()
     if [ -n "${GH_TOKEN:-}" ]; then
         auth=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)")
@@ -261,7 +325,8 @@ commit() {
 
 case "${1:-}" in
 prepare) [ -n "${2:-}" ] || { echo "usage: $0 prepare <archpkg>" >&2; exit 1; }; prepare "$2" ;;
+nvidia) [ -n "${2:-}" ] || { echo "usage: $0 nvidia <open>+<580xx>" >&2; exit 1; }; nvidia "$2" ;;
 push) push ;;
 commit) commit ;;
-*) echo "usage: $0 prepare <archpkg> | push | commit" >&2; exit 1 ;;
+*) echo "usage: $0 prepare <archpkg> | nvidia <open>+<580xx> | push | commit" >&2; exit 1 ;;
 esac

@@ -3,6 +3,8 @@
 
   kernel-issue.py report --archpkg 7.3.6.arch1-1 --mode update --run-url URL --needs JSON [FAILURE.md ...]
 
+The nvidia mode's --archpkg is the NVIDIA versions the run moves to, <open>+<580xx>.
+
 --needs is the workflow's toJSON(needs) for the jobs that decide the run. When every one succeeded, the open
 issues of that Arch version are closed with a comment. Otherwise each failure file (first line "stage: <stage>")
 opens an issue, or comments on (and reopens) the one for that version and stage. A job that failed without
@@ -26,12 +28,19 @@ HINTS = {
                "recipes by hand, or make the configs Arch's again."),
     "decide": "The recipes or the requested version are not what the update expects; see the details.",
     "recipe": "The recipe update failed; see the details.",
+    "nvidia": ("The NVIDIA module pins could not be moved. A changed 580xx kernel patch on the AUR is taken into "
+               "`pkgbuilds/mainstream-performance-eac` by hand (its `nvidia-580xx-*.patch` files and their "
+               "sha256sums); a checksum that does not match is never written."),
     "publish": ("Nothing is half done on GitHub's side that a re-run does not finish: the update reuses fork tags "
                 "that are already pushed and skips kernels that are already published."),
 }
 BUILD_HINT = ("If the fix belongs in the fork, push it as a new revision on the branch and tag "
               "(`mainstream-<flavor>-<pkgver>-1` if this version has no tag on the fork yet), then run "
               "**Update kernels** again.")
+
+NVIDIA_BUILD_HINT = ("When the new NVIDIA modules do not build or load on the anti-cheat kernel, the updater holds the "
+                     "NVIDIA userspace back on machines running it until a fixed build is published; fix the recipe "
+                     "and run **Update kernels** in nvidia mode again.")
 
 
 def marker(archpkg, stage):
@@ -46,11 +55,15 @@ def parse_failure(text):
 
 
 def issue_body(archpkg, mode, stage, details, run_url):
-    where = ("in `core`; the update" if mode == "update"
-             else "in `core-testing`; the early check (build and boot only, nothing is published)")
-    hint = HINTS.get(stage.split()[0], BUILD_HINT)
+    if mode == "nvidia":
+        lead = f"The anti-cheat kernel's NVIDIA modules {archpkg} (open+580xx) stopped at **{stage}**."
+    else:
+        where = ("in `core`; the update" if mode == "update"
+                 else "in `core-testing`; the early check (build and boot only, nothing is published)")
+        lead = f"Arch's `linux` {archpkg} is {where} stopped at **{stage}**."
+    hint = HINTS.get(stage.split()[0], NVIDIA_BUILD_HINT if mode == "nvidia" else BUILD_HINT)
     return "\n".join([
-        f"Arch's `linux` {archpkg} is {where} stopped at **{stage}**.",
+        lead,
         "", details or "The job ended without leaving details (a timeout or a runner problem); see the run.",
         "", f"Run: {run_url}",
         "", hint,
@@ -60,7 +73,8 @@ def issue_body(archpkg, mode, stage, details, run_url):
 def fail(repository, issues, archpkg, mode, stage, details, run_url):
     mark = marker(archpkg, stage)
     found = sorted((i for i in issues if mark in (i.get("body") or "")), key=lambda i: i["number"])
-    title = f"kernel: Arch linux {archpkg} failed at {stage}" + (" (early check)" if mode == "check" else "")
+    title = (f"kernel: NVIDIA modules {archpkg} failed at {stage}" if mode == "nvidia"
+             else f"kernel: Arch linux {archpkg} failed at {stage}" + (" (early check)" if mode == "check" else ""))
     if not found:
         gh("issue", "create", "--repo", repository, "--title", title,
            "--body", issue_body(archpkg, mode, stage, details, run_url))
@@ -75,8 +89,8 @@ def fail(repository, issues, archpkg, mode, stage, details, run_url):
 
 
 def resolve(repository, issues, archpkg, mode, run_url):
-    done = ("built, boot-tested and published it" if mode == "update"
-            else "built and boot-tested it (early check)")
+    done = ("built and boot-tested it (early check)" if mode == "check"
+            else "built, boot-tested and published it")
     for issue in issues:
         if issue["state"] == "OPEN" and f"{MARK}{archpkg} " in (issue.get("body") or ""):
             gh("issue", "close", str(issue["number"]), "--repo", repository,
@@ -116,7 +130,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["report"])
     parser.add_argument("--archpkg", required=True)
-    parser.add_argument("--mode", choices=["update", "check"], required=True)
+    parser.add_argument("--mode", choices=["update", "check", "nvidia"], required=True)
     parser.add_argument("--run-url", required=True)
     parser.add_argument("--needs", required=True)
     parser.add_argument("files", nargs="*")
