@@ -31,6 +31,7 @@ flavor="${BASH_REMATCH[1]}" ver="${BASH_REMATCH[2]}"
 if [ -n "$archpkg" ]; then
     [[ "$archpkg" =~ ^${ver//./\\.}-[1-9][0-9]*(\.[0-9]+)?$ ]] || die "'$archpkg' is not an Arch package of $ver (<pkgver>-<pkgrel>)"
 fi
+# The recipes each fork branch builds: the anti-cheat recipe builds from the performance branch.
 case "$flavor" in
     default) recipes=(mainstream) ;;
     performance) recipes=(mainstream-performance mainstream-performance-eac) ;;

@@ -20,7 +20,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${ARCH_PACKAGING:=https://gitlab.archlinux.org/archlinux/packaging/packages/linux}"
 : "${FORK_URL:=https://github.com/MainstreamOS/linux.git}"
-RECIPES=(mainstream mainstream-performance mainstream-performance-eac)
+# Every kernel recipe, as build-kernel.sh reads packages.list; they move to a new Arch kernel together.
+mapfile -t RECIPES < <(sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//' "$ROOT/packages.list" \
+    | sed -nE 's/^([^:]+)::(kernel|signed-kernel)$/\1/p')
+[ ${#RECIPES[@]} -gt 0 ] || { echo "kernel-update: packages.list lists no ::kernel or ::signed-kernel recipe" >&2; exit 1; }
 
 [ -n "${OUT:-}" ] || { echo "kernel-update: OUT is not set" >&2; exit 1; }
 mkdir -p "$OUT"
