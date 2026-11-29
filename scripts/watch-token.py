@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-from repo_safety import gh, marked_issues
+from repo_safety import create_issue, gh, marked_issues
 
 FORK = "MainstreamOS/linux"
 WARN_DAYS = 36
@@ -79,7 +79,7 @@ def watch(repository, token, now):
         gh("issue", "edit", str(issue["number"]), "--repo", repository, "--body", body)
         print(f"Updated #{issue['number']}.")
     else:
-        gh("issue", "create", "--repo", repository, "--title", TITLE, "--body", body)
+        create_issue(repository, TITLE, body, MARK)
         print(f"Opened: {TITLE}")
 
 

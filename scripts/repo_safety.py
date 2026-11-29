@@ -69,8 +69,18 @@ def fetch(url, headers=None, timeout=60):
         time.sleep(wait)
 
 
-def gh(*args):
-    return subprocess.run(["gh", *args], stdout=subprocess.PIPE, text=True, check=True).stdout
+def gh(*args, again=True):
+    """gh's output. A failure other than an HTTP 4xx answer (429 aside) is tried twice more, 30 and then
+    60 seconds later; again=False is for a call that must not run twice."""
+    for wait in (30, 60, None):
+        result = subprocess.run(["gh", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        sys.stderr.write(result.stderr)
+        if result.returncode == 0:
+            return result.stdout
+        if wait is None or not again or re.search(r"\bHTTP 4(?!29)\d\d\b", result.stderr):
+            raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+        print(f"gh {' '.join(args[:2])}: trying again in {wait} s", file=sys.stderr, flush=True)
+        time.sleep(wait)
 
 
 def marked_issues(repository, mark, state="all"):
@@ -78,6 +88,18 @@ def marked_issues(repository, mark, state="all"):
     issues = json.loads(gh("issue", "list", "--repo", repository, "--state", state, "--limit", "1000",
                            "--json", "number,state,body"))
     return [issue for issue in issues if mark in (issue.get("body") or "")]
+
+
+def create_issue(repository, title, body, mark):
+    """Open an issue whose body carries mark. GitHub can answer with an error after making the issue, so a
+    failed try looks for an open issue with the mark before making it again."""
+    args = ("issue", "create", "--repo", repository, "--title", title, "--body", body)
+    try:
+        gh(*args, again=False)
+    except subprocess.CalledProcessError:
+        time.sleep(30)
+        if not marked_issues(repository, mark, "open"):
+            gh(*args, again=False)
 
 
 def stamp(text):

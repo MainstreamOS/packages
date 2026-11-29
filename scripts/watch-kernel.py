@@ -21,7 +21,7 @@ import sys
 import urllib.error
 
 import nvidia_pins
-from repo_safety import fetch, gh, marked_issues
+from repo_safety import create_issue, fetch, gh, marked_issues
 
 ARCH = "https://archlinux.org/packages/{repo}/x86_64/linux/json/"
 RECIPE = "pkgbuilds/mainstream/PKGBUILD"
@@ -238,7 +238,7 @@ def report_series(repository, core, ours, ours_rel, testing):
            "--body", f"Arch released linux {version}; this issue now tracks it.")
         print(f"Updated #{number}: {title}")
         return
-    gh("issue", "create", "--repo", repository, "--title", title, "--body", text)
+    create_issue(repository, title, text, mark)
     print(f"Opened: {title}")
 
 
@@ -256,7 +256,8 @@ def start(repository, action, version):
     if any(r.get("displayTitle") == title and r.get("conclusion") != "cancelled" for r in runs):
         print(f"Already tried: {title}. Run the Update kernels workflow by hand to try again.")
         return "tried"
-    gh("workflow", "run", WORKFLOW, "--repo", repository, "-f", f"mode={action}", "-f", f"archpkg={version}")
+    gh("workflow", "run", WORKFLOW, "--repo", repository, "-f", f"mode={action}", "-f", f"archpkg={version}",
+       again=False)
     print(f"Started: {title}")
     return "started"
 

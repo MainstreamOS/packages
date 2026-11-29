@@ -16,7 +16,7 @@ import os
 import subprocess
 import sys
 
-from repo_safety import gh, marked_issues
+from repo_safety import create_issue, gh, marked_issues
 
 MARK = "<!-- kernel-update "
 
@@ -76,8 +76,7 @@ def fail(repository, issues, archpkg, mode, stage, details, run_url):
     title = (f"kernel: NVIDIA modules {archpkg} failed at {stage}" if mode == "nvidia"
              else f"kernel: Arch linux {archpkg} failed at {stage}" + (" (early check)" if mode == "check" else ""))
     if not found:
-        gh("issue", "create", "--repo", repository, "--title", title,
-           "--body", issue_body(archpkg, mode, stage, details, run_url))
+        create_issue(repository, title, issue_body(archpkg, mode, stage, details, run_url), mark)
         print(f"Opened: {title}")
         return
     number = str(found[0]["number"])
