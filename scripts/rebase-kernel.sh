@@ -205,10 +205,10 @@ tag_message() {
     local flavor="$1" tag="$2"
     case "$flavor" in
     default)
-        printf 'mainstream %s, fork revision %s\n\nBase: %s (Arch package %s).\nBranch: %s.\n' \
+        printf 'mainstream %s, fork revision %s\n\nBase: %s (Arch package %s).\nBranch: %s.\nCredits: CachyOS, t2linux, Omarchy, Asahi Linux, the Linux kernel developers and Arch Linux.\n' \
             "$new_ver" "${tag##*-}" "$new_base" "$archpkg" "$new_default_branch" ;;
     performance)
-        printf 'mainstream-performance and mainstream-performance-eac %s, fork revision %s\n\nBase: %s plus the speed layer, BORE and dkms-clang.\nBranch: %s.\n' \
+        printf 'mainstream-performance and mainstream-performance-eac %s, fork revision %s\n\nBase: %s plus the speed layer, BORE and dkms-clang.\nBranch: %s.\nCredits: BORE (Masahito Suzuki), CachyOS, t2linux, Omarchy, Asahi Linux, the Linux kernel developers and Arch Linux.\n' \
             "$new_ver" "${tag##*-}" "$default_tag" "$new_perf_branch" ;;
     esac
 }
