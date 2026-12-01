@@ -1,0 +1,25 @@
+Release the workspace and capture proxies before disconnecting Wayland.
+Their destructors otherwise send requests on a freed display at exit.
+Backported from upstream 705ae6e6190a89e6e7687e572b88a9399660b2e8.
+
+diff --git a/src/core/PortalManager.cpp b/src/core/PortalManager.cpp
+index 7c8cc25..edf99dc 100644
+--- a/src/core/PortalManager.cpp
++++ b/src/core/PortalManager.cpp
+@@ -511,6 +511,7 @@ void CPortalManager::startEventLoop() {
+     m_sPortals.screenshot.reset();
+     m_sHelpers.toplevel.reset();
+     m_sHelpers.toplevelMapping.reset();
++    m_sHelpers.workspaceTracker.reset();
+     m_sPortals.inputCapture.reset();
+ 
+     m_pConnection.reset();
+@@ -602,6 +603,8 @@ void CPortalManager::removeFdFromEventLoop(int fd) {
+ 
+ void CPortalManager::releaseWayland() {
+     m_vOutputs.clear();
++    m_sWaylandConnection.icc.reset();
++    m_sWaylandConnection.workspaceSource.reset();
+     m_sWaylandConnection.linuxDmabufFeedback.reset();
+     m_sWaylandConnection.linuxDmabuf.reset();
+     m_sWaylandConnection.hyprlandToplevelMgr.reset();

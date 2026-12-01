@@ -1,7 +1,7 @@
 # Maintainer: mainstreamos <https://github.com/MainstreamOS>
 pkgname=xdg-desktop-portal-hyprland
 pkgver=1.5.0
-pkgrel=2
+pkgrel=3
 pkgdesc='Hyprland desktop portal with monitor, window, and workspace sharing'
 arch=('x86_64' 'aarch64')
 url='https://github.com/hyprwm/xdg-desktop-portal-hyprland'
@@ -23,14 +23,17 @@ _protocols=d260a60f90668bf55dbddb6fa60fba9a3e2e34e9
 source=(
   "$pkgname::git+$url.git#commit=$_commit"
   "hyprland-protocols::git+https://github.com/hyprwm/hyprland-protocols.git#commit=$_protocols"
+  release-wayland-objects-before-disconnect.patch
 )
-sha256sums=('SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP'
+            '86bdc606e3714e9e077b85f772bf4e3b8dfc9474b8ddff648520e5b49936e635')
 
 prepare() {
   cd "$pkgname"
   git submodule init subprojects/hyprland-protocols
   git config submodule.hyprland-protocols.url "$srcdir/hyprland-protocols"
   git -c protocol.file.allow=always submodule update subprojects/hyprland-protocols
+  patch -Np1 -i "$srcdir/release-wayland-objects-before-disconnect.patch"
 }
 
 build() {
