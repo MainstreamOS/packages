@@ -10,6 +10,10 @@
 : "${_tickrate:=full}"
 : "${_preempt:=full}"
 : "${_hugepage:=always}"
+: "${_autofdo:=no}"
+: "${_autofdo_profile_name:=}"
+: "${_propeller:=no}"
+: "${_propeller_profiles:=no}"
 : "${_eac:=yes}"
 : "${_nvidia_modules:=yes}"
 : "${_eac_sbsign_key:=}"
@@ -79,6 +83,15 @@ if [ "$_nvidia_modules" = yes ]; then
                "$_nvidia_580xx_sha256"
                '163c57160cc1033020680f638b44ebd94b496152dcd8951e87d5077d4d5c2009'
                'c1a1cf05dd12efd67858180461ad97a6ebe206b55b56df207854b322ce734613')
+fi
+
+if [ "$_autofdo" = yes ] && [ -n "$_autofdo_profile_name" ]; then
+  source+=("$_autofdo_profile_name")
+  sha256sums+=(SKIP)
+fi
+if [ "$_propeller" = yes ] && [ "$_propeller_profiles" = yes ]; then
+  source+=(propeller_cc_profile.txt propeller_ld_profile.txt)
+  sha256sums+=(SKIP SKIP)
 fi
 
 _headers_optdepends=()
@@ -197,6 +210,24 @@ prepare() {
     *) _die "The value '$_hugepage' for _hugepage is invalid" ;;
   esac
 
+  case "$_autofdo" in
+    no) ;;
+    yes) scripts/config -e AUTOFDO_CLANG ;;
+    *) _die "The value '$_autofdo' for _autofdo is invalid" ;;
+  esac
+
+  case "$_propeller" in
+    no) ;;
+    yes) scripts/config -e PROPELLER_CLANG ;;
+    *) _die "The value '$_propeller' for _propeller is invalid" ;;
+  esac
+  case "$_propeller_profiles" in
+    no|yes) ;;
+    *) _die "The value '$_propeller_profiles' for _propeller_profiles is invalid" ;;
+  esac
+  [ "$_autofdo" = yes ] || [ -z "$_autofdo_profile_name" ] || _die "_autofdo_profile_name needs _autofdo=yes"
+  [ "$_propeller" = yes ] || [ "$_propeller_profiles" = no ] || _die "_propeller_profiles needs _propeller=yes"
+
   if [ "$_cc_harder" = yes ]; then
     scripts/config -d CC_OPTIMIZE_FOR_PERFORMANCE -e CC_OPTIMIZE_FOR_PERFORMANCE_O3
   fi
@@ -240,6 +271,8 @@ prepare() {
   [ "$_use_llvm_lto" != thin ] || _expect LTO_CLANG_THIN y
   [ "$_use_llvm_lto" != full ] || _expect LTO_CLANG_FULL y
   [ "$_cc_harder" != yes ] || _expect CC_OPTIMIZE_FOR_PERFORMANCE_O3 y
+  [ "$_autofdo" != yes ] || _expect AUTOFDO_CLANG y
+  [ "$_propeller" != yes ] || _expect PROPELLER_CLANG y
   [ -z "$_processor_opt" ] || _expect X86_64_VERSION "${_processor_opt#GENERIC_V}"
   [ -z "$_HZ_ticks" ] || _expect HZ "$_HZ_ticks"
   if [ "$_use_llvm_lto" = none ]; then
@@ -270,7 +303,10 @@ prepare() {
 
 build() {
   cd $_srcname
-  make "${BUILD_FLAGS[@]}" all
+  local flags=("${BUILD_FLAGS[@]}")
+  [ "$_autofdo" != yes ] || [ -z "$_autofdo_profile_name" ] || flags+=(CLANG_AUTOFDO_PROFILE="$srcdir/$_autofdo_profile_name")
+  [ "$_propeller" != yes ] || [ "$_propeller_profiles" != yes ] || flags+=(CLANG_PROPELLER_PROFILE_PREFIX="$srcdir/propeller")
+  make "${flags[@]}" all
   [ "$_eac" = yes ] || make -C tools/bpf/bpftool vmlinux.h feature-clang-bpf-co-re=1
 
   if [ "$_nvidia_modules" = yes ]; then
