@@ -30,10 +30,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           python3 - <<'EOF'
-          import io, json, os, re, subprocess, sys, tarfile
+          import io, json, os, re, sys, tarfile
 
           sys.path.insert(0, "scripts")
-          from repo_safety import fetch
+          import repo_safety
+          from repo_safety import create_issue, fetch
 
           repo = os.environ["REPO"]
           # The release line [mainstream] ships and that release's assets.
@@ -41,7 +42,7 @@ jobs:
           MARK = "<!-- wivrn-watch "
 
           def gh(*args):
-              return json.loads(subprocess.run(["gh", *args], stdout=subprocess.PIPE, text=True, check=True).stdout)
+              return json.loads(repo_safety.gh(*args))
 
           def key(version):
               m = re.match(r"v?(\d+(?:\.\d+)*)", version.split(":", 1)[-1])
@@ -159,7 +160,7 @@ jobs:
               number = str(earlier[0]["number"])
               comment = [f"WiVRn {tag} is out too: {release['html_url']}", "",
                          "Use this release for the checklist above.", "", *summary, "", mark]
-              subprocess.run(["gh", "issue", "comment", number, "--repo", repo, "--body", "\n".join(comment)], check=True)
+              repo_safety.gh("issue", "comment", number, "--repo", repo, "--body", "\n".join(comment), again=False)
               print(f"Commented on #{number}: WiVRn {tag}")
               raise SystemExit(0)
 
@@ -187,6 +188,6 @@ jobs:
                   "- [ ] Once Steam Frame support is official, remove `.github/workflows/wivrn-watch.yml`. If this "
                   "release has no Frame client after all, close this issue, and the next release line opens a new one.",
                   "", mark]
-          subprocess.run(["gh", "issue", "create", "--repo", repo, "--title", title, "--body", "\n".join(body)], check=True)
+          create_issue(repo, title, "\n".join(body), mark)
           print(f"Opened: {title}")
           EOF
