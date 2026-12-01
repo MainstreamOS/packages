@@ -21,11 +21,11 @@
 
 pkgbase=mainstream-performance-eac
 pkgver=7.3.6.arch1
-pkgrel=6
+pkgrel=7
 pkgdesc='Mainstream OS performance and anti-cheat'
 _archpkg=7.3.6.arch1-2
-_tag=mainstream-performance-7.3.6.arch1-3
-_tag_sha256=573c2f62a9a659dbe9f03efcb2b1b5cee0a5aa18768c5ac455541f8e6237fdd3
+_tag=mainstream-performance-7.3.6.arch1-4
+_tag_sha256=391329ee3d14859f79c345ad4c659d9a9f0b3ee6f9c8e4abefc449272b498733
 _nvidia_open_ver=620.73.04
 _nvidia_open_sha256=3a107b31b22d6f5c8da34e5e22a66e38ccdb7a92ee23266d0e064d3b9635c93f
 _nvidia_580xx_ver=580.196.07
