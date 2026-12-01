@@ -1,7 +1,7 @@
 pkgname=rust-connect
-pkgver=0.2.0.r61.g6136518
+pkgver=0.2.0.r62.gd5d428b
 pkgrel=1
-_commit=6136518679a9cbdd70e853367ae70440ecd457ed
+_commit=d5d428b1496b76779c5d1b23e78e6f5f982b9a7e
 pkgdesc="KDE Connect compatible daemon in Rust, a drop-in phone backend for desktop shells"
 arch=('x86_64' 'aarch64')
 url="https://github.com/MainstreamOS/rust-connect"
