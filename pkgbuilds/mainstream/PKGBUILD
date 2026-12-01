@@ -17,9 +17,9 @@
 
 pkgbase=mainstream
 pkgver=7.3.6.arch1
-pkgrel=4
+pkgrel=5
 pkgdesc='Mainstream OS'
-_archpkg=7.3.6.arch1-1
+_archpkg=7.3.6.arch1-2
 _tag=mainstream-default-7.3.6.arch1-3
 _tag_sha256=f62e05a605c2048d3c6c2f91f9c20a0a1236ec6358b334af51db335704d45a42
 _srcname=linux-$_tag
