@@ -3,7 +3,7 @@
 : "${_release_url:=https://github.com/MainstreamOS/proton-mainstream/releases/download}"
 
 pkgname=proton-mainstream
-pkgver=11.14
+pkgver=11.16
 pkgrel=1
 pkgdesc='Steam Play compatibility tool based on GE-Proton with CachyOS extras, built for Steam Linux Runtime 4'
 arch=(x86_64)
@@ -21,7 +21,7 @@ optdepends=('steam: runs Windows games with Steam Play')
 options=('!strip' '!debug' 'emptydirs')
 _relname="${pkgname}-${pkgver}"
 source=("${_relname}.tar.gz::${_release_url}/${_relname}/${_relname}.tar.gz")
-sha512sums=('09199ec2ef10704d0ade9cc5362c3b9c173ac382b570eba9b9caf6d003ad2a9332eea818a4b3032700a4bf91ebbe0e29634979902036e438056b9d8a1b025ade')
+sha512sums=('83e49e4b1e3766ab917fbb6b53b67279067fda9d52011c1bff744f4e9708c08195268843f13c6564b258a0cfa250f5c99cd11fe24882cd66b16b8bbcbe155f7e')
 
 prepare() {
   local _tree="${srcdir}/${_relname}"
