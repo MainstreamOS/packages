@@ -10,8 +10,8 @@
 : "${_tickrate:=full}"
 : "${_preempt:=full}"
 : "${_hugepage:=always}"
-: "${_autofdo:=no}"
-: "${_autofdo_profile_name:=}"
+: "${_autofdo:=yes}"
+: "${_autofdo_profile_name=mainstream-performance-7.3.6.arch1-4.afdo}"
 : "${_propeller:=no}"
 : "${_propeller_profiles:=no}"
 : "${_eac:=no}"
@@ -21,7 +21,7 @@
 
 pkgbase=mainstream-performance
 pkgver=7.3.6.arch1
-pkgrel=6
+pkgrel=7
 pkgdesc='Mainstream OS performance'
 _archpkg=7.3.6.arch1-2
 _tag=mainstream-performance-7.3.6.arch1-4
@@ -221,7 +221,6 @@ prepare() {
     no|yes) ;;
     *) _die "The value '$_propeller_profiles' for _propeller_profiles is invalid" ;;
   esac
-  [ "$_autofdo" = yes ] || [ -z "$_autofdo_profile_name" ] || _die "_autofdo_profile_name needs _autofdo=yes"
   [ "$_propeller" = yes ] || [ "$_propeller_profiles" = no ] || _die "_propeller_profiles needs _propeller=yes"
 
   if [ "$_cc_harder" = yes ]; then
