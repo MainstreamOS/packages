@@ -1,6 +1,6 @@
 # mainstream-performance
 
-The optional Mainstream OS performance kernel: the `mainstream` kernel plus CachyOS's performance patches and the BORE scheduler, built with Clang ThinLTO, -O3 and an AutoFDO profile for x86-64-v3, at 1000 Hz with full tickless and full preemption. It needs a CPU with AVX2. It is installed from Settings > Gaming, built and boot-tested in this repository's CI, and published in `[mainstream]`.
+The optional Mainstream OS performance kernel: the `mainstream` kernel plus CachyOS's performance patches and the BORE scheduler, built with Clang ThinLTO, -O3 and AutoFDO and Propeller profiles for x86-64-v3, at 1000 Hz with full tickless and full preemption. It needs a CPU with AVX2. It is installed from Settings > Gaming, built and boot-tested in this repository's CI, and published in `[mainstream]`.
 
 Source: the `mainstream-performance-<version>` tags of [MainstreamOS/linux](https://github.com/MainstreamOS/linux).
 

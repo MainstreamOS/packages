@@ -12,8 +12,8 @@
 : "${_hugepage:=always}"
 : "${_autofdo:=yes}"
 : "${_autofdo_profile_name=mainstream-performance-7.3.6.arch1-4.afdo}"
-: "${_propeller:=no}"
-: "${_propeller_profiles:=no}"
+: "${_propeller:=yes}"
+: "${_propeller_profiles:=yes}"
 : "${_eac:=no}"
 : "${_nvidia_modules:=no}"
 : "${_eac_sbsign_key:=}"
@@ -21,7 +21,7 @@
 
 pkgbase=mainstream-performance
 pkgver=7.3.6.arch1
-pkgrel=7
+pkgrel=8
 pkgdesc='Mainstream OS performance'
 _archpkg=7.3.6.arch1-2
 _tag=mainstream-performance-7.3.6.arch1-4
