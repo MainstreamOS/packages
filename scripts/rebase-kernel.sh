@@ -161,12 +161,17 @@ awk -v list="$DROP_LIST" '
 DROPEOF
 
 rebase() {
-    local onto="$1" upstream="$2" from="$3" branch="$4" label="$5" stop files mode=()
+    local onto="$1" upstream="$2" from="$3" branch="$4" label="$5" stop files mode=() retry=()
     g branch -f "$branch" "$from"
     carried "$upstream..$from" > "$OUT/carried-$label.txt"
     [ -s "$OUT/carried-$label.txt" ] && mode=(-i)
+    # Git 2.56.1 can ask the fork for a file an earlier pick merged locally, and the fork then refuses the whole
+    # batch. A second promisor remote fetches the rest of it; the report leaves those refusals out.
+    [ "$(g config --bool remote.origin.promisor || true)" = true ] \
+        && retry=(-c remote.mainstream-lazy-retry.url="$(g remote get-url origin)" \
+            -c remote.mainstream-lazy-retry.promisor=true -c remote.mainstream-lazy-retry.partialclonefilter=blob:none)
     if ! DROP_LIST="$OUT/carried-$label.txt" GIT_SEQUENCE_EDITOR="bash $work/drop-picks.sh" GIT_EDITOR=true \
-            g -c rebase.autoSquash=false -c rebase.updateRefs=false -c rebase.missingCommitsCheck=ignore \
+            g "${retry[@]}" -c rebase.autoSquash=false -c rebase.updateRefs=false -c rebase.missingCommitsCheck=ignore \
             -c merge.conflictStyle=diff3 \
             rebase -q "${mode[@]}" --empty=drop --no-reapply-cherry-picks --no-autostash \
             --onto "$onto" "$upstream" "$branch" >"$OUT/rebase-$label.log" 2>&1; then
@@ -190,7 +195,7 @@ rebase() {
             echo
             echo "Last lines of the rebase:"
             echo '```'
-            tail -n 20 "$OUT/rebase-$label.log"
+            grep -v 'upload-pack: not our ref' "$OUT/rebase-$label.log" | tail -n 20
             echo '```'
         } >> "$report"
         g rebase --abort >/dev/null 2>&1 || true
