@@ -6,8 +6,6 @@ pkgdesc='Hyprland desktop portal with monitor, window, and workspace sharing'
 arch=('x86_64' 'aarch64')
 url='https://github.com/hyprwm/xdg-desktop-portal-hyprland'
 license=('BSD-3-Clause')
-# The Hyprtoolkit picker crashes during backend destruction with LTO enabled.
-options=('!lto')
 depends=(
   glibc gcc-libs hyprlang hyprutils 'hyprtoolkit>=0.6.0'
   libdrm libpipewire mesa sdbus-cpp util-linux-libs wayland
