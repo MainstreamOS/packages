@@ -157,11 +157,10 @@ class GitHub:
                 raise RuntimeError(result.stderr.strip())
             return {"release": None, "assets": [], "current": {}, "retired": {}}
         release = json.loads(result.stdout)
-        pages = json.loads(run(
-            "gh", "api", "--paginate", "--slurp",
+        pages = json.loads(gh(
+            "api", "--paginate", "--slurp",
             f"{self.api}/releases/{release['id']}/assets?per_page=100",
-            capture_output=True, text=True,
-        ).stdout)
+        ))
         assets = [asset for page in pages for asset in page]
         by_name = {asset["name"]: asset for asset in assets}
         if len(by_name) != len(assets):
@@ -256,16 +255,11 @@ class GitHub:
             raise RuntimeError(f"upload failed: {path.name}")
 
     def snapshot_assets(self):
-        release_id = int(run(
-            "gh", "api",
-            f"{self.api}/releases/tags/{TAG}",
-            "--jq", ".id", capture_output=True, text=True,
-        ).stdout)
-        pages = json.loads(run(
-            "gh", "api", "--paginate", "--slurp",
+        release_id = int(gh("api", f"{self.api}/releases/tags/{TAG}", "--jq", ".id"))
+        pages = json.loads(gh(
+            "api", "--paginate", "--slurp",
             f"{self.api}/releases/{release_id}/assets?per_page=100",
-            capture_output=True, text=True,
-        ).stdout)
+        ))
         return {asset["name"]: asset for page in pages for asset in page}
 
     def delete(self, name):
