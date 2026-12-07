@@ -1,0 +1,30 @@
+name: Watch for an Arch portal build with the logout fix
+
+# [mainstream] builds xdg-desktop-portal-hyprland only to carry an upstream fix
+# for a crash at logout. Once Arch ships a release that has it, this reports
+# once, in an issue, that Arch's build can replace ours.
+on:
+  schedule:
+    - cron: "17 8 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: portal-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Look for an Arch portal build that has the logout fix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/watch-portal.py
