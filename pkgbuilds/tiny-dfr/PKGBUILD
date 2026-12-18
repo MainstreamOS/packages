@@ -1,0 +1,38 @@
+pkgname=tiny-dfr
+pkgver=0.3.8
+pkgrel=1
+_commit=a79f2f43e6c6a9b855968e54eb243c20642ebc89
+pkgdesc='Touch Bar daemon for Macs with the Apple T2 chip'
+arch=('x86_64')
+url='https://github.com/AsahiLinux/tiny-dfr'
+license=('MIT AND Apache-2.0')
+depends=('cairo' 'fontconfig' 'freetype2' 'glib2' 'glibc' 'libgcc' 'libinput' 'librsvg' 'systemd-libs' 'ttf-font')
+makedepends=('cargo' 'git')
+conflicts=('touchbard')
+backup=('etc/tiny-dfr/config.toml')
+options=('!debug' '!lto')
+source=("$pkgname::git+$url.git#commit=$_commit")
+sha256sums=('500c87cca0d44296d954f522f313a2e3b8984d8f04293bc37ae6f7bd4657caee')
+
+prepare() {
+    cd "$pkgname"
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+    cd "$pkgname"
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --frozen --release
+}
+
+package() {
+    cd "$pkgname"
+    install -Dm0755 target/release/tiny-dfr "$pkgdir/usr/bin/tiny-dfr"
+    install -Dm0644 -t "$pkgdir/usr/share/tiny-dfr" share/tiny-dfr/*
+    install -Dm0644 share/tiny-dfr/config.toml "$pkgdir/etc/tiny-dfr/config.toml"
+    install -Dm0644 -t "$pkgdir/usr/lib/systemd/system" etc/systemd/system/*.service
+    install -Dm0644 -t "$pkgdir/usr/lib/udev/rules.d" etc/udev/rules.d/*.rules
+    install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE LICENSE.material
+}
