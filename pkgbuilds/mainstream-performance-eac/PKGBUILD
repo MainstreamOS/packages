@@ -20,16 +20,16 @@
 : "${_eac_sbsign_cert:=}"
 
 pkgbase=mainstream-performance-eac
-pkgver=7.3.7.arch1
+pkgver=7.3.9.arch1
 pkgrel=1
 pkgdesc='Mainstream OS performance and anti-cheat'
-_archpkg=7.3.7.arch1-1
-_tag=mainstream-performance-7.3.7.arch1-1
-_tag_sha256=0936ed1fb47b032aef5757ae317fee741c6c04ce0ecfc90025a12976f3caa8c8
+_archpkg=7.3.9.arch1-1
+_tag=mainstream-performance-7.3.9.arch1-1
+_tag_sha256=a764951bc116e81f74444a1646bf3a5a2a6fd736e4f0a32cd39fa1647dbf1745
 _nvidia_open_ver=620.85.02
 _nvidia_open_sha256=536c6c2d7c85c18b6c763f35a4e8070713b39b45cd5d0c911613b1985f9bd9b8
-_nvidia_580xx_ver=580.196.07
-_nvidia_580xx_sha256=0aab0518db53cf73c412dc7f32bbc850ca95e839d8923d0de4bff42c1c9169ce
+_nvidia_580xx_ver=580.196.11
+_nvidia_580xx_sha256=ffc99e852d31cc0d01d246a35374c8ff18035b4adb328ead4cd06ef878dac57e
 _srcname=linux-$_tag
 url='https://github.com/MainstreamOS/linux'
 arch=(x86_64)
@@ -65,7 +65,7 @@ source=(
   config
 )
 sha256sums=("$_tag_sha256"
-            '53425f7810565a8795f8d0e8b2f37eb8ea0a2c4c63fa25b36c198a365f681a4f')
+            'fb840cc8fc71666d5c8c65b194737d773e9b8a3667ea563ac713972c1c66205a')
 BUILD_FLAGS=()
 
 _die() { error "$@"; exit 1; }
