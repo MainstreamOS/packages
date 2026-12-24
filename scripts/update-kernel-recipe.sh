@@ -2,7 +2,7 @@
 # update-kernel-recipe.sh <tag> [<archpkg>]: point the kernel recipes at a pushed tag of MainstreamOS/linux.
 # Downloads the tag's GitHub tarball, checks that its tree equals the tag in a local clone of the fork,
 # and writes pkgver, pkgrel, _archpkg, _tag and _tag_sha256 into the recipes the tag is for. It never
-# commits; review the diff and commit it yourself.
+# commits; review the diff and commit it yourself. Exits 75 when the tarball could not be downloaded.
 #
 #   <tag>      mainstream-default-<pkgver>-<rev>      for mainstream
 #              mainstream-performance-<pkgver>-<rev>  for mainstream-performance and -eac
@@ -47,7 +47,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 echo "downloading $_srcurl/$tag.tar.gz"
 curl -fsSL --retry 5 --retry-delay 30 -o "$work/src.tar.gz" "$_srcurl/$tag.tar.gz" \
-    || die "could not download $_srcurl/$tag.tar.gz (is the tag pushed?)"
+    || { echo "update-kernel-recipe: could not download $_srcurl/$tag.tar.gz (is the tag pushed?)" >&2; exit 75; }
 sum="$(sha256sum "$work/src.tar.gz" | cut -d' ' -f1)"
 
 mkdir "$work/x"

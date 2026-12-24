@@ -9,7 +9,8 @@
 #                                        userspace the repositories ship (scripts/nvidia_pins.py); <versions>
 #                                        is the watcher's <open>+<580xx>; writes the same OUT files
 #   kernel-update.sh push                push the new fork branches and tags from OUT/fork.bundle, then check
-#                                        that GitHub's tag archives are the trees the recipes name
+#                                        that GitHub's tag archives are the trees the recipes name, or, when
+#                                        GitHub refuses the archives, that its tags are the built ones
 #   kernel-update.sh commit              commit the recipe changes in this checkout and push them
 #
 # A failure writes OUT/failure.md, with the stage first, for the issue the workflow opens.
@@ -266,7 +267,7 @@ push() {
         git -C "$FORK" config remote.origin.promisor true
         git -C "$FORK" config remote.origin.partialclonefilter blob:none
     fi
-    local g=(git -C "$FORK") refs=() ref reused auth
+    local g=(git -C "$FORK") refs=() ref reused auth tag rc ours theirs try
     "${g[@]}" fetch -q --no-tags origin "refs/tags/$OLD_DEFAULT_TAG:refs/tags/$OLD_DEFAULT_TAG" \
         "refs/tags/$OLD_PERF_TAG:refs/tags/$OLD_PERF_TAG" || fail "Could not fetch $OLD_DEFAULT_TAG and $OLD_PERF_TAG from the fork."
     "${g[@]}" bundle verify -q "$OUT/fork.bundle" || fail "The fork bundle does not apply to the fork's $OLD_DEFAULT_TAG and $OLD_PERF_TAG."
@@ -285,8 +286,23 @@ push() {
     fi
     # GitHub's archive of each tag must be the tree that was built; a different sum is written into the recipe.
     for tag in "$DEFAULT_TAG" "$PERF_TAG"; do
-        bash "$ROOT/scripts/update-kernel-recipe.sh" "$tag" 2>&1 | tee -a "$OUT/github.log" \
+        rc=0
+        bash "$ROOT/scripts/update-kernel-recipe.sh" "$tag" 2>&1 | tee -a "$OUT/github.log" || rc="${PIPESTATUS[0]}"
+        [ "$rc" -ne 0 ] || continue
+        [ "$rc" -eq 75 ] \
             || fail "GitHub's archive of $tag does not match the built tree:" '```' "$(tail -n 20 "$OUT/github.log")" '```'
+        # GitHub refuses archives of a repository this big under load (429). The same tag object means the same
+        # tree, and the recipe already has the sum of git's own archive of it.
+        ours="$("${g[@]}" rev-parse -q --verify "refs/tags/$tag")" || fail "The fork bundle has no tag $tag."
+        for try in 1 2 3; do
+            theirs="$("${g[@]}" ls-remote origin "refs/tags/$tag" 2>>"$OUT/github.log" | cut -f1)" && break
+            theirs=unreadable
+            [ "$try" -eq 3 ] || sleep 20
+        done
+        [ "$theirs" = "$ours" ] \
+            || fail "GitHub did not serve its archive of $tag, and its tag is ${theirs:-missing}, not the built $ours:" \
+                '```' "$(tail -n 20 "$OUT/github.log")" '```'
+        echo "::warning::GitHub did not serve its archive of $tag; its tag is the built one ($ours), so the recipe keeps the sum of git's archive."
     done
 }
 
