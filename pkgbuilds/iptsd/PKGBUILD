@@ -1,0 +1,26 @@
+pkgname=iptsd
+pkgver=3.1.2
+pkgrel=1
+pkgdesc='Touchscreen and pen support for Microsoft Surface devices'
+arch=('x86_64')
+url='https://github.com/linux-surface/iptsd'
+license=('GPL-2.0-or-later')
+depends=('bash' 'glibc' 'libINIReader.so' 'libfmt.so' 'libgcc' 'libspdlog.so' 'libstdc++' 'systemd')
+makedepends=('cli11' 'cmake' 'eigen' 'meson' 'microsoft-gsl')
+backup=('etc/iptsd.conf')
+options=('!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('a754e4c13bcd8fb4f32e93ffd0d4b03ad7095c62955249bc1dedc2753d4bd203')
+
+build() {
+    arch-meson "$pkgname-$pkgver" build --wrap-mode=nofallback --buildtype=release -Ddebug_tools=calibrate,dump
+    meson compile -C build
+}
+
+check() {
+    meson test -C build --print-errorlogs
+}
+
+package() {
+    meson install -C build --destdir "$pkgdir"
+}
