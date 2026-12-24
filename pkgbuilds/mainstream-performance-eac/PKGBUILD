@@ -20,12 +20,12 @@
 : "${_eac_sbsign_cert:=}"
 
 pkgbase=mainstream-performance-eac
-pkgver=7.3.9.arch1
+pkgver=7.3.10.arch1
 pkgrel=1
 pkgdesc='Mainstream OS performance and anti-cheat'
-_archpkg=7.3.9.arch1-1
-_tag=mainstream-performance-7.3.9.arch1-1
-_tag_sha256=a764951bc116e81f74444a1646bf3a5a2a6fd736e4f0a32cd39fa1647dbf1745
+_archpkg=7.3.10.arch1-1
+_tag=mainstream-performance-7.3.10.arch1-1
+_tag_sha256=9a9238781830f988894e60f973accfb653f9113cf2912bc5ef685211228dbf72
 _nvidia_open_ver=620.85.02
 _nvidia_open_sha256=536c6c2d7c85c18b6c763f35a4e8070713b39b45cd5d0c911613b1985f9bd9b8
 _nvidia_580xx_ver=580.196.11
@@ -65,7 +65,7 @@ source=(
   config
 )
 sha256sums=("$_tag_sha256"
-            'fb840cc8fc71666d5c8c65b194737d773e9b8a3667ea563ac713972c1c66205a')
+            '2c2c01664b1ad474413a9c1ba1df1c27d59d099905defa31c2db4eaf215b3433')
 BUILD_FLAGS=()
 
 _die() { error "$@"; exit 1; }

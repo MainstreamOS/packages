@@ -16,12 +16,12 @@
 : "${_eac_sbsign_cert:=}"
 
 pkgbase=mainstream
-pkgver=7.3.9.arch1
+pkgver=7.3.10.arch1
 pkgrel=1
 pkgdesc='Mainstream OS'
-_archpkg=7.3.9.arch1-1
-_tag=mainstream-default-7.3.9.arch1-1
-_tag_sha256=bd1c298ea22f7d79499455125083a89f31e0be666a691ee5f20b55dadc733e1f
+_archpkg=7.3.10.arch1-1
+_tag=mainstream-default-7.3.10.arch1-1
+_tag_sha256=0812ceb009f633b7332d6c11cb5af00760a9915ecf47d236b4f4f7781db97acd
 _srcname=linux-$_tag
 url='https://github.com/MainstreamOS/linux'
 arch=(x86_64)
@@ -57,7 +57,7 @@ source=(
   config
 )
 sha256sums=("$_tag_sha256"
-            'fb840cc8fc71666d5c8c65b194737d773e9b8a3667ea563ac713972c1c66205a')
+            '2c2c01664b1ad474413a9c1ba1df1c27d59d099905defa31c2db4eaf215b3433')
 BUILD_FLAGS=()
 
 _die() { error "$@"; exit 1; }
