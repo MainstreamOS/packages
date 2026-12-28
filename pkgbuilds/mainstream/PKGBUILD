@@ -17,11 +17,11 @@
 
 pkgbase=mainstream
 pkgver=7.3.11.arch1
-pkgrel=1
+pkgrel=2
 pkgdesc='Mainstream OS'
 _archpkg=7.3.11.arch1-2
-_tag=mainstream-default-7.3.11.arch1-1
-_tag_sha256=095284a943ae66885ca8af303c77e5ce198a69d685b254676c31be0ee963fea7
+_tag=mainstream-default-7.3.11.arch1-2
+_tag_sha256=704279e062e82f8c3117dd52c5a78f337bd2f35c36067b85b7b6241c8d942199
 _srcname=linux-$_tag
 url='https://github.com/MainstreamOS/linux'
 arch=(x86_64)
@@ -141,6 +141,7 @@ prepare() {
   scripts/config -m T2BCE_CORE -m T2BCE_DMA -m T2BCE_VHCI -m T2BCE_AUDIO -m T2BCE_AVE \
     -m MFD_MACSMC_CORE -m MACSMC_ACPI -m MACSMC_POWER -m SENSORS_MACSMC_HWMON -m RTC_DRV_MACSMC \
     -m LEDS_MACSMC -m MACSMC_LIGHT -m MACSMC_ACCEL -m MACSMC_WDT
+  scripts/config -m HID_ITHC -m HID_SURFACE
 
   case "$_processor_opt" in
     '') ;;
@@ -227,6 +228,11 @@ prepare() {
   _expect T2BCE_VHCI m
   _expect MACSMC_ACPI m
   _expect MACSMC_POWER m
+  _expect HID_ITHC m
+  _expect HID_SURFACE m
+  _expect SURFACE_AGGREGATOR_REGISTRY m
+  _expect SURFACE_AGGREGATOR_HUB m
+  _expect SURFACE_HID m
 
   if [ "$_extra_drivers" = yes ]; then
     _expect V4L2_LOOPBACK m
