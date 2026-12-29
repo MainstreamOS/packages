@@ -17,11 +17,11 @@
 
 pkgbase=mainstream
 pkgver=7.3.11.arch1
-pkgrel=4
+pkgrel=5
 pkgdesc='Mainstream OS'
 _archpkg=7.3.11.arch1-2
-_tag=mainstream-default-7.3.11.arch1-4
-_tag_sha256=dfbe57ea78758aa7561879d09ee5bf6e24d74f29e1d24fd5e0ba1649fe8e6e03
+_tag=mainstream-default-7.3.11.arch1-5
+_tag_sha256=73f58ad67feda2c8a259c689fa1b9736cc0cbb3591ca65604e1186586ed13509
 _srcname=linux-$_tag
 url='https://github.com/MainstreamOS/linux'
 arch=(x86_64)

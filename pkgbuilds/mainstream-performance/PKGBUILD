@@ -21,11 +21,11 @@
 
 pkgbase=mainstream-performance
 pkgver=7.3.11.arch1
-pkgrel=4
+pkgrel=5
 pkgdesc='Mainstream OS performance'
 _archpkg=7.3.11.arch1-2
-_tag=mainstream-performance-7.3.11.arch1-4
-_tag_sha256=34209c3df01906503a9ebcf5c322d61ef4223fc7e9a775bae4783083b2eb60c2
+_tag=mainstream-performance-7.3.11.arch1-5
+_tag_sha256=eb92b57d91dc7b8c4e5564c693a258bfdab1555b0b470fdf847e0712ff0ed5f3
 _srcname=linux-$_tag
 url='https://github.com/MainstreamOS/linux'
 arch=(x86_64)
